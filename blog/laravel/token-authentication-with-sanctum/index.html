@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token authentication with Laravel Sanctum — Laravel APIs, the clean way</title>
+<meta name="description" content="Add register, login and logout to the API with Sanctum tokens, limit what each token can do with abilities, and understand how to handle expiry and refresh.">
+<link rel="canonical" href="https://pamaljithranasinghe.dev/blog/laravel/token-authentication-with-sanctum/">
+<link rel="icon" href="../../../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../../../images/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../../../images/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="../../../images/icons/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pamaljith Ranasinghe — Blog" href="../../../blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Pamaljith Ranasinghe">
+<meta property="og:title" content="Token authentication with Laravel Sanctum — Laravel APIs, the clean way">
+<meta property="og:description" content="Add register, login and logout to the API with Sanctum tokens, limit what each token can do with abilities, and understand how to handle expiry and refresh.">
+<meta property="og:url" content="https://pamaljithranasinghe.dev/blog/laravel/token-authentication-with-sanctum/">
+<meta property="og:image" content="https://pamaljithranasinghe.dev/images/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../css/styles.css">
+<link rel="stylesheet" href="../../../css/blog.css">
+<script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Token authentication with Laravel Sanctum","description":"Add register, login and logout to the API with Sanctum tokens, limit what each token can do with abilities, and understand how to handle expiry and refresh.","datePublished":"2026-11-05","dateModified":"2026-11-05","author":{"@type":"Person","name":"Pamaljith Ranasinghe","url":"https://pamaljithranasinghe.dev"},"mainEntityOfPage":"https://pamaljithranasinghe.dev/blog/laravel/token-authentication-with-sanctum/","image":"https://pamaljithranasinghe.dev/images/icons/icon-512.png","isPartOf":{"@type":"CreativeWorkSeries","name":"Laravel APIs, the clean way"}}</script>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../../../index.html" class="logo">pamal<span>.</span>dev</a>
+    <div class="links">
+      <a class="hide-m" href="../../../index.html#about">About</a>
+      <a class="hide-m" href="../../../index.html#projects">Projects</a>
+      <a href="../../../blog/index.html" class="active">Blog</a>
+      <a href="../../../index.html#contact">Contact</a>
+      <button class="toggle" id="theme" aria-label="Toggle theme">☾</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap article-wrap">
+  <article class="article">
+    <p class="crumbs"><a href="../../index.html">Blog</a> <span>/</span> <a href="../index.html">Laravel APIs, the clean way</a> <span>/</span> Part 4</p>
+    <header>
+      <span class="eyebrow">Part 4 of 6</span>
+      <h1>Token authentication with Laravel Sanctum</h1>
+      <p class="lead">Add register, login and logout to the API with Sanctum tokens, limit what each token can do with abilities, and understand how to handle expiry and refresh.</p>
+      <p class="byline">By Pamaljith Ranasinghe · 5 November 2026 · 4 min read</p>
+    </header>
+    <aside class="toc" aria-label="In this article"><strong>In this article</strong><ul><li><a href="#which-sanctum-mode-do-you-need">Which Sanctum mode do you need?</a></li><li><a href="#register">Register</a></li><li><a href="#the-auth-controller">The auth controller</a></li><li><a href="#routes">Routes</a></li><li><a href="#abilities-tokens-that-can-do-less">Abilities: tokens that can do less</a></li><li><a href="#expiry-and-refresh">Expiry and refresh</a></li><li><a href="#security-checklist">Security checklist</a></li><li><a href="#recap">Recap</a></li></ul></aside>
+    <div class="prose">
+<p>Until now we created tokens by hand in tinker. Real users need to register, log in and log out. Laravel Sanctum gives us a small, reliable way to do that with API tokens. This is part 4; <a href="../service-and-repository-layers/index.html">part 3</a> covered services and policies.</p>
+<h2 id="which-sanctum-mode-do-you-need">Which Sanctum mode do you need?<a class="anchor" href="#which-sanctum-mode-do-you-need" aria-label="Link to this section">#</a></h2>
+<p>Sanctum has two modes, and mixing them up is a common source of confusion:</p>
+<ul>
+<li><strong>Cookie-based sessions</strong> are for a single-page app on the same top-level domain as your API. The browser stores a secure cookie.</li>
+<li><strong>API tokens</strong> are for mobile apps, desktop apps, third-party clients and servers. The client sends the token in an <code>Authorization: Bearer</code> header.</li>
+</ul>
+<p>We are building an API for any client, so we use tokens. Everything we need was installed by <code>php artisan install:api</code> in part 1, and the <code>HasApiTokens</code> trait is already on the <code>User</code> model.</p>
+<h2 id="register">Register<a class="anchor" href="#register" aria-label="Link to this section">#</a></h2>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan make:request RegisterRequest
+php artisan make:request LoginRequest
+php artisan make:controller Api/V1/AuthController</code></pre></figure>
+<figure class="code"><figcaption><span>app/Http/Requests/RegisterRequest.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Validation</span>\<span class="hljs-title">Rules</span>\<span class="hljs-title">Password</span>;
+
+<span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">authorize</span>(<span class="hljs-params"></span>): <span class="hljs-title">bool</span>
+</span>{
+    <span class="hljs-keyword">return</span> <span class="hljs-literal">true</span>;
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">rules</span>(<span class="hljs-params"></span>): <span class="hljs-title">array</span>
+</span>{
+    <span class="hljs-keyword">return</span> [
+        <span class="hljs-string">&#x27;name&#x27;</span> =&gt; [<span class="hljs-string">&#x27;required&#x27;</span>, <span class="hljs-string">&#x27;string&#x27;</span>, <span class="hljs-string">&#x27;max:100&#x27;</span>],
+        <span class="hljs-string">&#x27;email&#x27;</span> =&gt; [<span class="hljs-string">&#x27;required&#x27;</span>, <span class="hljs-string">&#x27;email&#x27;</span>, <span class="hljs-string">&#x27;max:190&#x27;</span>, <span class="hljs-string">&#x27;unique:users,email&#x27;</span>],
+        <span class="hljs-string">&#x27;password&#x27;</span> =&gt; [<span class="hljs-string">&#x27;required&#x27;</span>, <span class="hljs-string">&#x27;confirmed&#x27;</span>, <span class="hljs-title class_">Password</span>::<span class="hljs-title function_ invoke__">min</span>(<span class="hljs-number">8</span>)],
+    ];
+}</code></pre></figure>
+<figure class="code"><figcaption><span>app/Http/Requests/LoginRequest.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">authorize</span>(<span class="hljs-params"></span>): <span class="hljs-title">bool</span>
+</span>{
+    <span class="hljs-keyword">return</span> <span class="hljs-literal">true</span>;
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">rules</span>(<span class="hljs-params"></span>): <span class="hljs-title">array</span>
+</span>{
+    <span class="hljs-keyword">return</span> [
+        <span class="hljs-string">&#x27;email&#x27;</span> =&gt; [<span class="hljs-string">&#x27;required&#x27;</span>, <span class="hljs-string">&#x27;email&#x27;</span>],
+        <span class="hljs-string">&#x27;password&#x27;</span> =&gt; [<span class="hljs-string">&#x27;required&#x27;</span>, <span class="hljs-string">&#x27;string&#x27;</span>],
+    ];
+}</code></pre></figure>
+<p>The <code>User</code> model casts <code>password</code> as <code>hashed</code>, so assigning a plain password stores a hash. You never call <code>Hash::make</code> by hand when creating users this way.</p>
+<h2 id="the-auth-controller">The auth controller<a class="anchor" href="#the-auth-controller" aria-label="Link to this section">#</a></h2>
+<figure class="code"><figcaption><span>app/Http/Controllers/Api/V1/AuthController.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Http</span>\<span class="hljs-title class_">Controllers</span>\<span class="hljs-title class_">Api</span>\<span class="hljs-title class_">V1</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Controllers</span>\<span class="hljs-title">Controller</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Requests</span>\<span class="hljs-title">LoginRequest</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Requests</span>\<span class="hljs-title">RegisterRequest</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Models</span>\<span class="hljs-title">User</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">JsonResponse</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Request</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Response</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Facades</span>\<span class="hljs-title">Hash</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Validation</span>\<span class="hljs-title">ValidationException</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">AuthController</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">Controller</span>
+</span>{
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">register</span>(<span class="hljs-params">RegisterRequest <span class="hljs-variable">$request</span></span>): <span class="hljs-title">JsonResponse</span>
+    </span>{
+        <span class="hljs-variable">$user</span> = <span class="hljs-title class_">User</span>::<span class="hljs-title function_ invoke__">create</span>(<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">validated</span>());
+
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">$this</span>-&gt;<span class="hljs-title function_ invoke__">tokenResponse</span>(<span class="hljs-variable">$user</span>, <span class="hljs-number">201</span>);
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">login</span>(<span class="hljs-params">LoginRequest <span class="hljs-variable">$request</span></span>): <span class="hljs-title">JsonResponse</span>
+    </span>{
+        <span class="hljs-variable">$user</span> = <span class="hljs-title class_">User</span>::<span class="hljs-title function_ invoke__">where</span>(<span class="hljs-string">&#x27;email&#x27;</span>, <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">validated</span>(<span class="hljs-string">&#x27;email&#x27;</span>))-&gt;<span class="hljs-title function_ invoke__">first</span>();
+
+        <span class="hljs-keyword">if</span> (! <span class="hljs-variable">$user</span> || ! <span class="hljs-title class_">Hash</span>::<span class="hljs-title function_ invoke__">check</span>(<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">validated</span>(<span class="hljs-string">&#x27;password&#x27;</span>), <span class="hljs-variable">$user</span>-&gt;password)) {
+            <span class="hljs-comment">// Same message for &quot;no such user&quot; and &quot;wrong password&quot;, so the API</span>
+            <span class="hljs-comment">// does not reveal which emails are registered.</span>
+            <span class="hljs-keyword">throw</span> <span class="hljs-title class_">ValidationException</span>::<span class="hljs-title function_ invoke__">withMessages</span>([
+                <span class="hljs-string">&#x27;email&#x27;</span> =&gt; [<span class="hljs-string">&#x27;These credentials do not match our records.&#x27;</span>],
+            ]);
+        }
+
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">$this</span>-&gt;<span class="hljs-title function_ invoke__">tokenResponse</span>(<span class="hljs-variable">$user</span>);
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">logout</span>(<span class="hljs-params">Request <span class="hljs-variable">$request</span></span>): <span class="hljs-title">Response</span>
+    </span>{
+        <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">user</span>()-&gt;<span class="hljs-title function_ invoke__">currentAccessToken</span>()-&gt;<span class="hljs-title function_ invoke__">delete</span>();
+
+        <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">noContent</span>();
+    }
+
+    <span class="hljs-keyword">private</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">tokenResponse</span>(<span class="hljs-params">User <span class="hljs-variable">$user</span>, <span class="hljs-keyword">int</span> <span class="hljs-variable">$status</span> = <span class="hljs-number">200</span></span>): <span class="hljs-title">JsonResponse</span>
+    </span>{
+        <span class="hljs-variable">$expiresAt</span> = <span class="hljs-title function_ invoke__">now</span>()-&gt;<span class="hljs-title function_ invoke__">addHours</span>(<span class="hljs-number">12</span>);
+        <span class="hljs-variable">$token</span> = <span class="hljs-variable">$user</span>-&gt;<span class="hljs-title function_ invoke__">createToken</span>(<span class="hljs-string">&#x27;api&#x27;</span>, [<span class="hljs-string">&#x27;courses:read&#x27;</span>, <span class="hljs-string">&#x27;courses:write&#x27;</span>], <span class="hljs-variable">$expiresAt</span>);
+
+        <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">json</span>([
+            <span class="hljs-string">&#x27;token_type&#x27;</span> =&gt; <span class="hljs-string">&#x27;Bearer&#x27;</span>,
+            <span class="hljs-string">&#x27;access_token&#x27;</span> =&gt; <span class="hljs-variable">$token</span>-&gt;plainTextToken,
+            <span class="hljs-string">&#x27;expires_at&#x27;</span> =&gt; <span class="hljs-variable">$expiresAt</span>-&gt;<span class="hljs-title function_ invoke__">toIso8601String</span>(),
+        ], <span class="hljs-variable">$status</span>);
+    }
+}</code></pre></figure>
+<p>Three details worth understanding:</p>
+<ol>
+<li><code>createToken</code> returns the token <strong>once</strong>. Sanctum stores only a hash in the database, so a leaked database does not leak usable tokens. If the client loses the token, it logs in again.</li>
+<li>The second argument is a list of <strong>abilities</strong>, and the third is an <strong>expiry</strong>. A token that never expires is a risk, so always set one.</li>
+<li>Logout deletes only the token that made the request, so a user stays logged in on their other devices.</li>
+</ol>
+<h2 id="routes">Routes<a class="anchor" href="#routes" aria-label="Link to this section">#</a></h2>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Controllers</span>\<span class="hljs-title">Api</span>\<span class="hljs-title">V1</span>\<span class="hljs-title">AuthController</span>;
+
+<span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">prefix</span>(<span class="hljs-string">&#x27;v1&#x27;</span>)-&gt;<span class="hljs-title function_ invoke__">group</span>(function () {
+    <span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">post</span>(<span class="hljs-string">&#x27;register&#x27;</span>, [<span class="hljs-title class_">AuthController</span>::<span class="hljs-variable language_">class</span>, <span class="hljs-string">&#x27;register&#x27;</span>]);
+    <span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">post</span>(<span class="hljs-string">&#x27;login&#x27;</span>, [<span class="hljs-title class_">AuthController</span>::<span class="hljs-variable language_">class</span>, <span class="hljs-string">&#x27;login&#x27;</span>]);
+
+    <span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">middleware</span>(<span class="hljs-string">&#x27;auth:sanctum&#x27;</span>)-&gt;<span class="hljs-title function_ invoke__">group</span>(function () {
+        <span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">post</span>(<span class="hljs-string">&#x27;logout&#x27;</span>, [<span class="hljs-title class_">AuthController</span>::<span class="hljs-variable language_">class</span>, <span class="hljs-string">&#x27;logout&#x27;</span>]);
+        <span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">apiResource</span>(<span class="hljs-string">&#x27;courses&#x27;</span>, <span class="hljs-title class_">CourseController</span>::<span class="hljs-variable language_">class</span>);
+        <span class="hljs-comment">// ...</span>
+    });
+});</code></pre></figure>
+<p>Try it:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">curl -X POST http://localhost:8000/api/v1/login \
+  -H <span class="hljs-string">&quot;Accept: application/json&quot;</span> -H <span class="hljs-string">&quot;Content-Type: application/json&quot;</span> \
+  -d <span class="hljs-string">&#x27;{&quot;email&quot;:&quot;teacher@example.com&quot;,&quot;password&quot;:&quot;secret-password&quot;}&#x27;</span></code></pre></figure>
+<p>Copy the <code>access_token</code> from the response and send it as <code>Authorization: Bearer &lt;token&gt;</code> on later requests.</p>
+<h2 id="abilities-tokens-that-can-do-less">Abilities: tokens that can do less<a class="anchor" href="#abilities-tokens-that-can-do-less" aria-label="Link to this section">#</a></h2>
+<p>A token does not have to be all-powerful. Maybe a reporting tool should read courses but never change them. Register Sanctum&#39;s ability middleware under short names:</p>
+<figure class="code"><figcaption><span>bootstrap/app.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">Laravel</span>\<span class="hljs-title">Sanctum</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Middleware</span>\<span class="hljs-title">CheckAbilities</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Laravel</span>\<span class="hljs-title">Sanctum</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Middleware</span>\<span class="hljs-title">CheckForAnyAbility</span>;
+
+-&gt;<span class="hljs-title function_ invoke__">withMiddleware</span>(function (Middleware <span class="hljs-variable">$middleware</span>) {
+    <span class="hljs-variable">$middleware</span>-&gt;<span class="hljs-title function_ invoke__">alias</span>([
+        <span class="hljs-string">&#x27;abilities&#x27;</span> =&gt; <span class="hljs-title class_">CheckAbilities</span>::<span class="hljs-variable language_">class</span>,      <span class="hljs-comment">// token needs ALL listed abilities</span>
+        <span class="hljs-string">&#x27;ability&#x27;</span> =&gt; <span class="hljs-title class_">CheckForAnyAbility</span>::<span class="hljs-variable language_">class</span>,    <span class="hljs-comment">// token needs ANY listed ability</span>
+    ]);
+})</code></pre></figure>
+<p>Then protect write routes:</p>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">post</span>(<span class="hljs-string">&#x27;courses&#x27;</span>, [<span class="hljs-title class_">CourseController</span>::<span class="hljs-variable language_">class</span>, <span class="hljs-string">&#x27;store&#x27;</span>])
+    -&gt;<span class="hljs-title function_ invoke__">middleware</span>(<span class="hljs-string">&#x27;abilities:courses:write&#x27;</span>);</code></pre></figure>
+<p>A token created with only <code>courses:read</code> now gets <code>403</code> when it tries to create a course. Abilities are checked <strong>in addition to</strong> policies: the ability says what the token may do at all, and the policy says whether this user may do it to this particular course.</p>
+<h2 id="expiry-and-refresh">Expiry and refresh<a class="anchor" href="#expiry-and-refresh" aria-label="Link to this section">#</a></h2>
+<p>Sanctum can expire tokens for you. Set a default lifetime in minutes in <code>config/sanctum.php</code>:</p>
+<figure class="code"><figcaption><span>config/sanctum.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-string">&#x27;expiration&#x27;</span> =&gt; <span class="hljs-number">60</span> * <span class="hljs-number">12</span>, <span class="hljs-comment">// 12 hours; null means tokens never expire</span></code></pre></figure>
+<p>A token created with an explicit <code>expires_at</code>, as we did above, uses that instead.</p>
+<p>Sanctum has no built-in &quot;refresh token&quot; feature, but a common pattern uses only what Sanctum already offers. Issue <strong>two</strong> tokens at login with different abilities and lifetimes:</p>
+<figure class="code"><figcaption><span>refresh pattern</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-variable">$access</span> = <span class="hljs-variable">$user</span>-&gt;<span class="hljs-title function_ invoke__">createToken</span>(<span class="hljs-string">&#x27;access&#x27;</span>, [<span class="hljs-string">&#x27;courses:read&#x27;</span>, <span class="hljs-string">&#x27;courses:write&#x27;</span>], <span class="hljs-title function_ invoke__">now</span>()-&gt;<span class="hljs-title function_ invoke__">addMinutes</span>(<span class="hljs-number">30</span>));
+<span class="hljs-variable">$refresh</span> = <span class="hljs-variable">$user</span>-&gt;<span class="hljs-title function_ invoke__">createToken</span>(<span class="hljs-string">&#x27;refresh&#x27;</span>, [<span class="hljs-string">&#x27;issue-access-token&#x27;</span>], <span class="hljs-title function_ invoke__">now</span>()-&gt;<span class="hljs-title function_ invoke__">addDays</span>(<span class="hljs-number">30</span>));</code></pre></figure>
+<p>The short-lived access token is sent on every request. The long-lived refresh token is used for one thing only: an endpoint protected by <code>abilities:issue-access-token</code> that deletes the old pair and returns a fresh one. If an access token leaks, it is useless after half an hour, and users are not forced to log in constantly.</p>
+<h2 id="security-checklist">Security checklist<a class="anchor" href="#security-checklist" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>Serve the API over <strong>HTTPS only</strong>. A bearer token sent over plain HTTP can be stolen.</li>
+<li>Rate limit the login route (we do this in <a href="../rate-limiting-idempotency-and-logging/index.html">part 6</a>).</li>
+<li>When a user changes their password, revoke their tokens with <code>$user-&gt;tokens()-&gt;delete()</code>.</li>
+<li>On the client, store tokens in the platform&#39;s secure storage. In a browser, prefer Sanctum&#39;s cookie mode over keeping tokens in <code>localStorage</code>, where any injected script can read them.</li>
+</ul>
+<h2 id="recap">Recap<a class="anchor" href="#recap" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>Use Sanctum <strong>tokens</strong> for API clients and set an expiry on every token.</li>
+<li>Return the same error for unknown email and wrong password.</li>
+<li>Use <strong>abilities</strong> to give tokens only the access they need.</li>
+<li>Combine a short-lived access token with a refresh token when users should stay logged in.</li>
+</ul>
+<p>Next, <a href="../queues-jobs-and-email-verification/index.html">part 5</a>: sending email without making users wait.</p>
+
+    </div>
+    <nav class="pager" aria-label="Series navigation">
+    <a class="prev" href="../../../blog/laravel/service-and-repository-layers/index.html"><small>← Previous</small><strong>Service and repository layers, and when to use them</strong></a>
+    <a class="next" href="../../../blog/laravel/queues-jobs-and-email-verification/index.html"><small>Next →</small><strong>Queues, jobs and email verification</strong></a>
+  </nav>
+    <p class="series-note">Part of the series <a href="../index.html">Laravel APIs, the clean way</a>. Questions or corrections? <a href="../../../index.html#contact">Get in touch</a>.</p>
+  </article>
+</main>
+
+<footer>© <span id="yr"></span> Pamaljith Ranasinghe · Colombo, Sri Lanka · <a href="../../../blog/feed.xml">RSS</a></footer>
+<script src="../../../js/blog.js" defer></script>
+</body>
+</html>

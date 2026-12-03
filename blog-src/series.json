@@ -1,0 +1,13 @@
+[
+  {
+    "slug": "laravel",
+    "title": "Laravel APIs, the clean way",
+    "description": "A step-by-step series on building a Laravel API that stays easy to change: project structure, thin controllers, service and repository layers, token authentication, queues, and the small reliability details that matter in production. Every part builds on the same small courses API.",
+    "status": "New series"
+  },
+  {
+    "slug": "php-internals",
+    "title": "PHP Internals",
+    "description": "How PHP really runs on a server, explained in plain language: CGI, FastCGI and PHP-FPM."
+  }
+]

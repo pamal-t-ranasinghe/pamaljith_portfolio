@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thin controllers, validation and API resources — Laravel APIs, the clean way</title>
+<meta name="description" content="Build the first courses endpoints with form requests for validation, API resources for clean JSON, and consistent error responses.">
+<link rel="canonical" href="https://pamaljithranasinghe.dev/blog/laravel/thin-controllers-validation-and-resources/">
+<link rel="icon" href="../../../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../../../images/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../../../images/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="../../../images/icons/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pamaljith Ranasinghe — Blog" href="../../../blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Pamaljith Ranasinghe">
+<meta property="og:title" content="Thin controllers, validation and API resources — Laravel APIs, the clean way">
+<meta property="og:description" content="Build the first courses endpoints with form requests for validation, API resources for clean JSON, and consistent error responses.">
+<meta property="og:url" content="https://pamaljithranasinghe.dev/blog/laravel/thin-controllers-validation-and-resources/">
+<meta property="og:image" content="https://pamaljithranasinghe.dev/images/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../css/styles.css">
+<link rel="stylesheet" href="../../../css/blog.css">
+<script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Thin controllers, validation and API resources","description":"Build the first courses endpoints with form requests for validation, API resources for clean JSON, and consistent error responses.","datePublished":"2026-10-14","dateModified":"2026-10-14","author":{"@type":"Person","name":"Pamaljith Ranasinghe","url":"https://pamaljithranasinghe.dev"},"mainEntityOfPage":"https://pamaljithranasinghe.dev/blog/laravel/thin-controllers-validation-and-resources/","image":"https://pamaljithranasinghe.dev/images/icons/icon-512.png","isPartOf":{"@type":"CreativeWorkSeries","name":"Laravel APIs, the clean way"}}</script>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../../../index.html" class="logo">pamal<span>.</span>dev</a>
+    <div class="links">
+      <a class="hide-m" href="../../../index.html#about">About</a>
+      <a class="hide-m" href="../../../index.html#projects">Projects</a>
+      <a href="../../../blog/index.html" class="active">Blog</a>
+      <a href="../../../index.html#contact">Contact</a>
+      <button class="toggle" id="theme" aria-label="Toggle theme">☾</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap article-wrap">
+  <article class="article">
+    <p class="crumbs"><a href="../../index.html">Blog</a> <span>/</span> <a href="../index.html">Laravel APIs, the clean way</a> <span>/</span> Part 2</p>
+    <header>
+      <span class="eyebrow">Part 2 of 6</span>
+      <h1>Thin controllers, validation and API resources</h1>
+      <p class="lead">Build the first courses endpoints with form requests for validation, API resources for clean JSON, and consistent error responses.</p>
+      <p class="byline">By Pamaljith Ranasinghe · 14 October 2026 · 4 min read</p>
+    </header>
+    <aside class="toc" aria-label="In this article"><strong>In this article</strong><ul><li><a href="#the-model-and-migration">The model and migration</a></li><li><a href="#validation-belongs-in-a-form-request">Validation belongs in a form request</a></li><li><a href="#api-resources-control-the-json">API resources control the JSON</a></li><li><a href="#the-controller">The controller</a></li><li><a href="#register-the-routes">Register the routes</a></li><li><a href="#always-answer-in-json">Always answer in JSON</a></li><li><a href="#try-it">Try it</a></li><li><a href="#recap">Recap</a></li></ul></aside>
+    <div class="prose">
+<p>A controller has a small job: take the HTTP request, hand the work to someone else, and return a response. When controllers also validate input, apply business rules and shape JSON, they grow quickly and become hard to test. In this part we move validation and response shaping into their own classes so the controller stays short.</p>
+<p>This builds on <a href="../structuring-a-laravel-api/index.html">part 1</a>, where we set up the project.</p>
+<h2 id="the-model-and-migration">The model and migration<a class="anchor" href="#the-model-and-migration" aria-label="Link to this section">#</a></h2>
+<p>Generate a model with a migration and a factory in one go:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan make:model Course -mf</code></pre></figure>
+<p>Define the table in the migration:</p>
+<figure class="code"><figcaption><span>database/migrations/xxxx_create_courses_table.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-title class_">Schema</span>::<span class="hljs-title function_ invoke__">create</span>(<span class="hljs-string">&#x27;courses&#x27;</span>, function (Blueprint <span class="hljs-variable">$table</span>) {
+    <span class="hljs-variable">$table</span>-&gt;<span class="hljs-title function_ invoke__">id</span>();
+    <span class="hljs-variable">$table</span>-&gt;<span class="hljs-title function_ invoke__">foreignId</span>(<span class="hljs-string">&#x27;user_id&#x27;</span>)-&gt;<span class="hljs-title function_ invoke__">constrained</span>()-&gt;<span class="hljs-title function_ invoke__">cascadeOnDelete</span>();
+    <span class="hljs-variable">$table</span>-&gt;<span class="hljs-keyword">string</span>(<span class="hljs-string">&#x27;title&#x27;</span>);
+    <span class="hljs-variable">$table</span>-&gt;<span class="hljs-title function_ invoke__">text</span>(<span class="hljs-string">&#x27;description&#x27;</span>)-&gt;<span class="hljs-title function_ invoke__">nullable</span>();
+    <span class="hljs-variable">$table</span>-&gt;<span class="hljs-title function_ invoke__">unsignedInteger</span>(<span class="hljs-string">&#x27;price_cents&#x27;</span>)-&gt;<span class="hljs-keyword">default</span>(<span class="hljs-number">0</span>);
+    <span class="hljs-variable">$table</span>-&gt;<span class="hljs-keyword">string</span>(<span class="hljs-string">&#x27;status&#x27;</span>)-&gt;<span class="hljs-keyword">default</span>(<span class="hljs-string">&#x27;draft&#x27;</span>);
+    <span class="hljs-variable">$table</span>-&gt;<span class="hljs-title function_ invoke__">timestamps</span>();
+});</code></pre></figure>
+<p>Money is stored as whole cents in an integer. Floating point numbers cannot represent most decimal amounts exactly, so they are a bad fit for prices.</p>
+<p>Then the model. Use the enum from part 1 as a cast, so <code>$course-&gt;status</code> is always a <code>CourseStatus</code>, never a loose string:</p>
+<figure class="code"><figcaption><span>app/Models/Course.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Models</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Enums</span>\<span class="hljs-title">CourseStatus</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Database</span>\<span class="hljs-title">Eloquent</span>\<span class="hljs-title">Factories</span>\<span class="hljs-title">HasFactory</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Database</span>\<span class="hljs-title">Eloquent</span>\<span class="hljs-title">Model</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Database</span>\<span class="hljs-title">Eloquent</span>\<span class="hljs-title">Relations</span>\<span class="hljs-title">BelongsTo</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">Course</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">Model</span>
+</span>{
+    <span class="hljs-keyword">use</span> <span class="hljs-title">HasFactory</span>;
+
+    <span class="hljs-keyword">protected</span> <span class="hljs-variable">$fillable</span> = [<span class="hljs-string">&#x27;user_id&#x27;</span>, <span class="hljs-string">&#x27;title&#x27;</span>, <span class="hljs-string">&#x27;description&#x27;</span>, <span class="hljs-string">&#x27;price_cents&#x27;</span>, <span class="hljs-string">&#x27;status&#x27;</span>];
+
+    <span class="hljs-keyword">protected</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">casts</span>(<span class="hljs-params"></span>): <span class="hljs-title">array</span>
+    </span>{
+        <span class="hljs-keyword">return</span> [<span class="hljs-string">&#x27;status&#x27;</span> =&gt; <span class="hljs-title class_">CourseStatus</span>::<span class="hljs-variable language_">class</span>];
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">owner</span>(<span class="hljs-params"></span>): <span class="hljs-title">BelongsTo</span>
+    </span>{
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">$this</span>-&gt;<span class="hljs-title function_ invoke__">belongsTo</span>(<span class="hljs-title class_">User</span>::<span class="hljs-variable language_">class</span>, <span class="hljs-string">&#x27;user_id&#x27;</span>);
+    }
+}</code></pre></figure>
+<p>Run <code>php artisan migrate</code>.</p>
+<h2 id="validation-belongs-in-a-form-request">Validation belongs in a form request<a class="anchor" href="#validation-belongs-in-a-form-request" aria-label="Link to this section">#</a></h2>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan make:request StoreCourseRequest
+php artisan make:request UpdateCourseRequest</code></pre></figure>
+<figure class="code"><figcaption><span>app/Http/Requests/StoreCourseRequest.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Http</span>\<span class="hljs-title class_">Requests</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Foundation</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">FormRequest</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">StoreCourseRequest</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">FormRequest</span>
+</span>{
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">authorize</span>(<span class="hljs-params"></span>): <span class="hljs-title">bool</span>
+    </span>{
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">true</span>; <span class="hljs-comment">// who may do this is decided by policies (part 3)</span>
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">rules</span>(<span class="hljs-params"></span>): <span class="hljs-title">array</span>
+    </span>{
+        <span class="hljs-keyword">return</span> [
+            <span class="hljs-string">&#x27;title&#x27;</span> =&gt; [<span class="hljs-string">&#x27;required&#x27;</span>, <span class="hljs-string">&#x27;string&#x27;</span>, <span class="hljs-string">&#x27;max:120&#x27;</span>],
+            <span class="hljs-string">&#x27;description&#x27;</span> =&gt; [<span class="hljs-string">&#x27;nullable&#x27;</span>, <span class="hljs-string">&#x27;string&#x27;</span>, <span class="hljs-string">&#x27;max:5000&#x27;</span>],
+            <span class="hljs-string">&#x27;price_cents&#x27;</span> =&gt; [<span class="hljs-string">&#x27;required&#x27;</span>, <span class="hljs-string">&#x27;integer&#x27;</span>, <span class="hljs-string">&#x27;min:0&#x27;</span>],
+        ];
+    }
+}</code></pre></figure>
+<p>The update request has the same rules, but each field is optional. Use <code>sometimes</code> so a client can send only the field it wants to change:</p>
+<figure class="code"><figcaption><span>app/Http/Requests/UpdateCourseRequest.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">rules</span>(<span class="hljs-params"></span>): <span class="hljs-title">array</span>
+</span>{
+    <span class="hljs-keyword">return</span> [
+        <span class="hljs-string">&#x27;title&#x27;</span> =&gt; [<span class="hljs-string">&#x27;sometimes&#x27;</span>, <span class="hljs-string">&#x27;string&#x27;</span>, <span class="hljs-string">&#x27;max:120&#x27;</span>],
+        <span class="hljs-string">&#x27;description&#x27;</span> =&gt; [<span class="hljs-string">&#x27;sometimes&#x27;</span>, <span class="hljs-string">&#x27;nullable&#x27;</span>, <span class="hljs-string">&#x27;string&#x27;</span>, <span class="hljs-string">&#x27;max:5000&#x27;</span>],
+        <span class="hljs-string">&#x27;price_cents&#x27;</span> =&gt; [<span class="hljs-string">&#x27;sometimes&#x27;</span>, <span class="hljs-string">&#x27;integer&#x27;</span>, <span class="hljs-string">&#x27;min:0&#x27;</span>],
+    ];
+}</code></pre></figure>
+<p>When validation fails, Laravel stops before your controller runs and returns a <code>422</code> response with the error details. Your controller code only ever sees valid data.</p>
+<h2 id="api-resources-control-the-json">API resources control the JSON<a class="anchor" href="#api-resources-control-the-json" aria-label="Link to this section">#</a></h2>
+<p>Never return a model straight from a controller. A model exposes every column, including ones you add later and may not want to share. An API resource is an explicit description of what the outside world sees:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan make:resource CourseResource</code></pre></figure>
+<figure class="code"><figcaption><span>app/Http/Resources/CourseResource.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Http</span>\<span class="hljs-title class_">Resources</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Request</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Resources</span>\<span class="hljs-title">Json</span>\<span class="hljs-title">JsonResource</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">CourseResource</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">JsonResource</span>
+</span>{
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">toArray</span>(<span class="hljs-params">Request <span class="hljs-variable">$request</span></span>): <span class="hljs-title">array</span>
+    </span>{
+        <span class="hljs-keyword">return</span> [
+            <span class="hljs-string">&#x27;id&#x27;</span> =&gt; <span class="hljs-variable language_">$this</span>-&gt;id,
+            <span class="hljs-string">&#x27;title&#x27;</span> =&gt; <span class="hljs-variable language_">$this</span>-&gt;title,
+            <span class="hljs-string">&#x27;description&#x27;</span> =&gt; <span class="hljs-variable language_">$this</span>-&gt;description,
+            <span class="hljs-string">&#x27;price_cents&#x27;</span> =&gt; <span class="hljs-variable language_">$this</span>-&gt;price_cents,
+            <span class="hljs-string">&#x27;status&#x27;</span> =&gt; <span class="hljs-variable language_">$this</span>-&gt;status-&gt;value,
+            <span class="hljs-string">&#x27;created_at&#x27;</span> =&gt; <span class="hljs-variable language_">$this</span>-&gt;created_at-&gt;<span class="hljs-title function_ invoke__">toIso8601String</span>(),
+        ];
+    }
+}</code></pre></figure>
+<p>If you later rename a column, the JSON your clients depend on does not have to change.</p>
+<h2 id="the-controller">The controller<a class="anchor" href="#the-controller" aria-label="Link to this section">#</a></h2>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan make:controller Api/V1/CourseController --api</code></pre></figure>
+<figure class="code"><figcaption><span>app/Http/Controllers/Api/V1/CourseController.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Http</span>\<span class="hljs-title class_">Controllers</span>\<span class="hljs-title class_">Api</span>\<span class="hljs-title class_">V1</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Controllers</span>\<span class="hljs-title">Controller</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Requests</span>\<span class="hljs-title">StoreCourseRequest</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Requests</span>\<span class="hljs-title">UpdateCourseRequest</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Resources</span>\<span class="hljs-title">CourseResource</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Models</span>\<span class="hljs-title">Course</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">JsonResponse</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Resources</span>\<span class="hljs-title">Json</span>\<span class="hljs-title">AnonymousResourceCollection</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Response</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">CourseController</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">Controller</span>
+</span>{
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">index</span>(<span class="hljs-params"></span>): <span class="hljs-title">AnonymousResourceCollection</span>
+    </span>{
+        <span class="hljs-keyword">return</span> <span class="hljs-title class_">CourseResource</span>::<span class="hljs-title function_ invoke__">collection</span>(<span class="hljs-title class_">Course</span>::<span class="hljs-title function_ invoke__">query</span>()-&gt;<span class="hljs-title function_ invoke__">latest</span>()-&gt;<span class="hljs-title function_ invoke__">paginate</span>(<span class="hljs-number">15</span>));
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">store</span>(<span class="hljs-params">StoreCourseRequest <span class="hljs-variable">$request</span></span>): <span class="hljs-title">JsonResponse</span>
+    </span>{
+        <span class="hljs-variable">$course</span> = <span class="hljs-title class_">Course</span>::<span class="hljs-title function_ invoke__">create</span>([
+            ...<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">validated</span>(),
+            <span class="hljs-string">&#x27;user_id&#x27;</span> =&gt; <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">user</span>()-&gt;id,
+        ]);
+
+        <span class="hljs-keyword">return</span> <span class="hljs-title class_">CourseResource</span>::<span class="hljs-title function_ invoke__">make</span>(<span class="hljs-variable">$course</span>)-&gt;<span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">setStatusCode</span>(<span class="hljs-number">201</span>);
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">show</span>(<span class="hljs-params">Course <span class="hljs-variable">$course</span></span>): <span class="hljs-title">CourseResource</span>
+    </span>{
+        <span class="hljs-keyword">return</span> <span class="hljs-title class_">CourseResource</span>::<span class="hljs-title function_ invoke__">make</span>(<span class="hljs-variable">$course</span>);
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">update</span>(<span class="hljs-params">UpdateCourseRequest <span class="hljs-variable">$request</span>, Course <span class="hljs-variable">$course</span></span>): <span class="hljs-title">CourseResource</span>
+    </span>{
+        <span class="hljs-variable">$course</span>-&gt;<span class="hljs-title function_ invoke__">update</span>(<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">validated</span>());
+
+        <span class="hljs-keyword">return</span> <span class="hljs-title class_">CourseResource</span>::<span class="hljs-title function_ invoke__">make</span>(<span class="hljs-variable">$course</span>);
+    }
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">destroy</span>(<span class="hljs-params">Course <span class="hljs-variable">$course</span></span>): <span class="hljs-title">Response</span>
+    </span>{
+        <span class="hljs-variable">$course</span>-&gt;<span class="hljs-title function_ invoke__">delete</span>();
+
+        <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">noContent</span>();
+    }
+}</code></pre></figure>
+<p>A few things to notice:</p>
+<ul>
+<li>Every method is a few lines long.</li>
+<li><code>show(Course $course)</code> uses <strong>route model binding</strong>. Laravel loads the course for you and returns <code>404</code> automatically when the id does not exist.</li>
+<li><code>paginate(15)</code> plus a resource collection gives you <code>data</code>, <code>links</code> and <code>meta</code> in the response with no extra work.</li>
+<li><code>store</code> returns <code>201 Created</code>, and <code>destroy</code> returns <code>204 No Content</code>. Using the right status codes makes your API predictable.</li>
+</ul>
+<blockquote>
+<p><strong>Known gap.</strong> As written, any logged-in user can update or delete any course. We close that properly with policies in <a href="../service-and-repository-layers/index.html">part 3</a>. Do not ship this version.</p>
+</blockquote>
+<h2 id="register-the-routes">Register the routes<a class="anchor" href="#register-the-routes" aria-label="Link to this section">#</a></h2>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Controllers</span>\<span class="hljs-title">Api</span>\<span class="hljs-title">V1</span>\<span class="hljs-title">CourseController</span>;
+
+<span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">prefix</span>(<span class="hljs-string">&#x27;v1&#x27;</span>)-&gt;<span class="hljs-title function_ invoke__">middleware</span>(<span class="hljs-string">&#x27;auth:sanctum&#x27;</span>)-&gt;<span class="hljs-title function_ invoke__">group</span>(function () {
+    <span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">apiResource</span>(<span class="hljs-string">&#x27;courses&#x27;</span>, <span class="hljs-title class_">CourseController</span>::<span class="hljs-variable language_">class</span>);
+});</code></pre></figure>
+<p><code>apiResource</code> creates the five routes in one line. Run <code>php artisan route:list</code> to see them.</p>
+<h2 id="always-answer-in-json">Always answer in JSON<a class="anchor" href="#always-answer-in-json" aria-label="Link to this section">#</a></h2>
+<p>By default Laravel may redirect a failed request to an HTML page if the client forgets the <code>Accept: application/json</code> header. For an API, that is the wrong behaviour. Tell Laravel that anything under <code>api/</code> should always get a JSON error:</p>
+<figure class="code"><figcaption><span>bootstrap/app.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">-&gt;<span class="hljs-title function_ invoke__">withExceptions</span>(function (Exceptions <span class="hljs-variable">$exceptions</span>) {
+    <span class="hljs-variable">$exceptions</span>-&gt;<span class="hljs-title function_ invoke__">shouldRenderJsonWhen</span>(
+        fn (Request <span class="hljs-variable">$request</span>, <span class="hljs-built_in">Throwable</span> <span class="hljs-variable">$e</span>) =&gt; <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">is</span>(<span class="hljs-string">&#x27;api/*&#x27;</span>) || <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">expectsJson</span>()
+    );
+})</code></pre></figure>
+<h2 id="try-it">Try it<a class="anchor" href="#try-it" aria-label="Link to this section">#</a></h2>
+<p>Authentication arrives in part 4, but you can create a token by hand to test. In <code>php artisan tinker</code>:</p>
+<figure class="code"><figcaption><span>tinker</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-title class_">User</span>::<span class="hljs-title function_ invoke__">factory</span>()-&gt;<span class="hljs-title function_ invoke__">create</span>()-&gt;<span class="hljs-title function_ invoke__">createToken</span>(<span class="hljs-string">&#x27;dev&#x27;</span>)-&gt;plainTextToken</code></pre></figure>
+<p>Then call the API with that token:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">curl -X POST http://localhost:8000/api/v1/courses \
+  -H <span class="hljs-string">&quot;Authorization: Bearer YOUR_TOKEN&quot;</span> \
+  -H <span class="hljs-string">&quot;Accept: application/json&quot;</span> \
+  -H <span class="hljs-string">&quot;Content-Type: application/json&quot;</span> \
+  -d <span class="hljs-string">&#x27;{&quot;title&quot;:&quot;Intro to Laravel&quot;,&quot;price_cents&quot;:2500}&#x27;</span></code></pre></figure>
+<p>Send it again without the title and you should get a <code>422</code> with an <code>errors</code> object naming the field.</p>
+<h2 id="recap">Recap<a class="anchor" href="#recap" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>Form requests hold validation, so controllers only see valid data.</li>
+<li>Resources decide the JSON shape, so your database can change without breaking clients.</li>
+<li>Route model binding removes the &quot;find or 404&quot; code.</li>
+<li>Return honest status codes and always answer API clients in JSON.</li>
+</ul>
+<p>Next, <a href="../service-and-repository-layers/index.html">part 3</a>: what to do when real business rules arrive.</p>
+
+    </div>
+    <nav class="pager" aria-label="Series navigation">
+    <a class="prev" href="../../../blog/laravel/structuring-a-laravel-api/index.html"><small>← Previous</small><strong>Structuring a Laravel API that stays easy to change</strong></a>
+    <a class="next" href="../../../blog/laravel/service-and-repository-layers/index.html"><small>Next →</small><strong>Service and repository layers, and when to use them</strong></a>
+  </nav>
+    <p class="series-note">Part of the series <a href="../index.html">Laravel APIs, the clean way</a>. Questions or corrections? <a href="../../../index.html#contact">Get in touch</a>.</p>
+  </article>
+</main>
+
+<footer>© <span id="yr"></span> Pamaljith Ranasinghe · Colombo, Sri Lanka · <a href="../../../blog/feed.xml">RSS</a></footer>
+<script src="../../../js/blog.js" defer></script>
+</body>
+</html>

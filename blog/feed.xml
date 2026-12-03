@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Pamaljith Ranasinghe — Blog</title>
+    <link>https://pamaljithranasinghe.dev/blog/</link>
+    <description>Building software end to end: core concepts, architecture, clean code, design patterns, AI and cloud.</description>
+    <language>en</language>
+    <item>
+      <title>CGI, FastCGI and PHP-FPM, explained</title>
+      <link>https://pamaljithranasinghe.dev/blog/php-internals/cgi-fastcgi-and-php-fpm-explained/</link>
+      <guid>https://pamaljithranasinghe.dev/blog/php-internals/cgi-fastcgi-and-php-fpm-explained/</guid>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+      <description>How Nginx and PHP actually talk to each other, shown step by step with animations. No jargon, just what happens to a request.</description>
+    </item>
+    <item>
+      <title>Rate limiting, idempotency and logging</title>
+      <link>https://pamaljithranasinghe.dev/blog/laravel/rate-limiting-idempotency-and-logging/</link>
+      <guid>https://pamaljithranasinghe.dev/blog/laravel/rate-limiting-idempotency-and-logging/</guid>
+      <pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate>
+      <description>The small reliability details that decide whether an API survives real traffic - rate limits, safe retries with idempotency keys, request IDs and useful logs.</description>
+    </item>
+    <item>
+      <title>Queues, jobs and email verification</title>
+      <link>https://pamaljithranasinghe.dev/blog/laravel/queues-jobs-and-email-verification/</link>
+      <guid>https://pamaljithranasinghe.dev/blog/laravel/queues-jobs-and-email-verification/</guid>
+      <pubDate>Mon, 16 Nov 2026 00:00:00 GMT</pubDate>
+      <description>Move slow work out of the request with queued jobs, send verification emails in the background, and learn how retries, failures and transactions behave.</description>
+    </item>
+    <item>
+      <title>Token authentication with Laravel Sanctum</title>
+      <link>https://pamaljithranasinghe.dev/blog/laravel/token-authentication-with-sanctum/</link>
+      <guid>https://pamaljithranasinghe.dev/blog/laravel/token-authentication-with-sanctum/</guid>
+      <pubDate>Thu, 05 Nov 2026 00:00:00 GMT</pubDate>
+      <description>Add register, login and logout to the API with Sanctum tokens, limit what each token can do with abilities, and understand how to handle expiry and refresh.</description>
+    </item>
+    <item>
+      <title>Service and repository layers, and when to use them</title>
+      <link>https://pamaljithranasinghe.dev/blog/laravel/service-and-repository-layers/</link>
+      <guid>https://pamaljithranasinghe.dev/blog/laravel/service-and-repository-layers/</guid>
+      <pubDate>Thu, 29 Oct 2026 00:00:00 GMT</pubDate>
+      <description>Move business rules into a service, data access into a repository, and permissions into policies, without turning the project into a maze of files.</description>
+    </item>
+    <item>
+      <title>Thin controllers, validation and API resources</title>
+      <link>https://pamaljithranasinghe.dev/blog/laravel/thin-controllers-validation-and-resources/</link>
+      <guid>https://pamaljithranasinghe.dev/blog/laravel/thin-controllers-validation-and-resources/</guid>
+      <pubDate>Wed, 14 Oct 2026 00:00:00 GMT</pubDate>
+      <description>Build the first courses endpoints with form requests for validation, API resources for clean JSON, and consistent error responses.</description>
+    </item>
+    <item>
+      <title>Structuring a Laravel API that stays easy to change</title>
+      <link>https://pamaljithranasinghe.dev/blog/laravel/structuring-a-laravel-api/</link>
+      <guid>https://pamaljithranasinghe.dev/blog/laravel/structuring-a-laravel-api/</guid>
+      <pubDate>Tue, 06 Oct 2026 00:00:00 GMT</pubDate>
+      <description>Set up a new Laravel API project and choose a folder structure and request flow that keep controllers, business rules and data access apart.</description>
+    </item>
+  </channel>
+</rss>

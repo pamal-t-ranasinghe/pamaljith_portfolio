@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Structuring a Laravel API that stays easy to change — Laravel APIs, the clean way</title>
+<meta name="description" content="Set up a new Laravel API project and choose a folder structure and request flow that keep controllers, business rules and data access apart.">
+<link rel="canonical" href="https://pamaljithranasinghe.dev/blog/laravel/structuring-a-laravel-api/">
+<link rel="icon" href="../../../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../../../images/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../../../images/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="../../../images/icons/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pamaljith Ranasinghe — Blog" href="../../../blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Pamaljith Ranasinghe">
+<meta property="og:title" content="Structuring a Laravel API that stays easy to change — Laravel APIs, the clean way">
+<meta property="og:description" content="Set up a new Laravel API project and choose a folder structure and request flow that keep controllers, business rules and data access apart.">
+<meta property="og:url" content="https://pamaljithranasinghe.dev/blog/laravel/structuring-a-laravel-api/">
+<meta property="og:image" content="https://pamaljithranasinghe.dev/images/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../css/styles.css">
+<link rel="stylesheet" href="../../../css/blog.css">
+<script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Structuring a Laravel API that stays easy to change","description":"Set up a new Laravel API project and choose a folder structure and request flow that keep controllers, business rules and data access apart.","datePublished":"2026-10-06","dateModified":"2026-10-06","author":{"@type":"Person","name":"Pamaljith Ranasinghe","url":"https://pamaljithranasinghe.dev"},"mainEntityOfPage":"https://pamaljithranasinghe.dev/blog/laravel/structuring-a-laravel-api/","image":"https://pamaljithranasinghe.dev/images/icons/icon-512.png","isPartOf":{"@type":"CreativeWorkSeries","name":"Laravel APIs, the clean way"}}</script>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../../../index.html" class="logo">pamal<span>.</span>dev</a>
+    <div class="links">
+      <a class="hide-m" href="../../../index.html#about">About</a>
+      <a class="hide-m" href="../../../index.html#projects">Projects</a>
+      <a href="../../../blog/index.html" class="active">Blog</a>
+      <a href="../../../index.html#contact">Contact</a>
+      <button class="toggle" id="theme" aria-label="Toggle theme">☾</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap article-wrap">
+  <article class="article">
+    <p class="crumbs"><a href="../../index.html">Blog</a> <span>/</span> <a href="../index.html">Laravel APIs, the clean way</a> <span>/</span> Part 1</p>
+    <header>
+      <span class="eyebrow">Part 1 of 6</span>
+      <h1>Structuring a Laravel API that stays easy to change</h1>
+      <p class="lead">Set up a new Laravel API project and choose a folder structure and request flow that keep controllers, business rules and data access apart.</p>
+      <p class="byline">By Pamaljith Ranasinghe · 6 October 2026 · 4 min read</p>
+    </header>
+    <aside class="toc" aria-label="In this article"><strong>In this article</strong><ul><li><a href="#what-you-need">What you need</a></li><li><a href="#create-the-project">Create the project</a></li><li><a href="#the-request-flow">The request flow</a></li><li><a href="#where-files-go">Where files go</a></li><li><a href="#version-your-routes-from-day-one">Version your routes from day one</a></li><li><a href="#use-enums-instead-of-magic-strings">Use enums instead of magic strings</a></li><li><a href="#do-not-over-engineer">Do not over-engineer</a></li><li><a href="#recap">Recap</a></li></ul></aside>
+    <div class="prose">
+<p>Most Laravel projects start tidy and slowly turn into a place where every controller is 300 lines long and nobody wants to touch the payment code. This series shows a simple way to avoid that. We will build a small <strong>courses API</strong>, where teachers create courses and students browse them, and we will add one idea per part.</p>
+<p>By the end of the series you will have an API with clear layers, token authentication, background jobs and the reliability basics that real traffic demands.</p>
+<p>This first part is about the foundation: how to create the project, where files go, and how a request travels through your code.</p>
+<h2 id="what-you-need">What you need<a class="anchor" href="#what-you-need" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>PHP 8.2 or newer and Composer</li>
+<li>A database (the default SQLite file is fine for learning; MySQL or PostgreSQL work the same way)</li>
+<li>Laravel 11 or newer. The code in this series uses the current project layout, where routes and middleware are configured in <code>bootstrap/app.php</code>.</li>
+</ul>
+<h2 id="create-the-project">Create the project<a class="anchor" href="#create-the-project" aria-label="Link to this section">#</a></h2>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">composer create-project laravel/laravel courses-api
+<span class="hljs-built_in">cd</span> courses-api
+php artisan install:api</code></pre></figure>
+<p>The <code>install:api</code> command does three useful things: it installs Laravel Sanctum (we use it for tokens in <a href="../token-authentication-with-sanctum/index.html">part 4</a>), creates <code>routes/api.php</code>, and publishes the migration for the tokens table. Say yes when it offers to run the migrations.</p>
+<p>Next, open <code>app/Models/User.php</code> and make sure the <code>HasApiTokens</code> trait is used. Add it if it is missing:</p>
+<figure class="code"><figcaption><span>app/Models/User.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">Laravel</span>\<span class="hljs-title">Sanctum</span>\<span class="hljs-title">HasApiTokens</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">User</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">Authenticatable</span>
+</span>{
+    <span class="hljs-keyword">use</span> <span class="hljs-title">HasApiTokens</span>, <span class="hljs-title">HasFactory</span>, <span class="hljs-title">Notifiable</span>;
+    <span class="hljs-comment">// ...</span>
+}</code></pre></figure>
+<p>Start the dev server with <code>php artisan serve</code> and you have a working API skeleton.</p>
+<h2 id="the-request-flow">The request flow<a class="anchor" href="#the-request-flow" aria-label="Link to this section">#</a></h2>
+<p>Before choosing folders, decide how a request should travel. This is the whole idea of the series in one picture:</p>
+<figure class="code"><figcaption><span>text</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">Route
+  → Middleware           (authentication, rate limits, request IDs)
+  → Form Request         (validate and authorise the input)
+  → Controller           (translate HTTP into a method call, nothing more)
+  → Service              (business rules: &quot;can this course be published?&quot;)
+  → Repository           (database queries)
+  → Model
+  ← API Resource         (shape the JSON that goes back)</code></pre></figure>
+<p>Each step has <strong>one job</strong>. When something breaks, you know which layer to open. When a rule changes, you change it in one place.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Knows about</th>
+<th>Should never</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Controller</td>
+<td>HTTP requests and responses</td>
+<td>Contain business rules or queries</td>
+</tr>
+<tr>
+<td>Service</td>
+<td>Business rules and other services</td>
+<td>Read from <code>$request</code> or build JSON</td>
+</tr>
+<tr>
+<td>Repository</td>
+<td>Eloquent and the database</td>
+<td>Decide whether an action is allowed</td>
+</tr>
+<tr>
+<td>Resource</td>
+<td>How a model looks as JSON</td>
+<td>Query the database</td>
+</tr>
+</tbody></table>
+<h2 id="where-files-go">Where files go<a class="anchor" href="#where-files-go" aria-label="Link to this section">#</a></h2>
+<p>Laravel does not force a structure, so pick one and stay consistent. This is a good starting layout:</p>
+<figure class="code"><figcaption><span>text</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">app/
+├── Enums/                  CourseStatus.php
+├── Exceptions/             domain exceptions
+├── Http/
+│   ├── Controllers/Api/V1/ thin controllers
+│   ├── Middleware/         your own middleware
+│   ├── Requests/           form requests (validation)
+│   └── Resources/          API resources (response shape)
+├── Models/
+├── Policies/               who may do what
+├── Repositories/           interfaces and Eloquent implementations
+└── Services/               business rules</code></pre></figure>
+<p>You will not create all of these today. Create a folder when you first need it.</p>
+<h2 id="version-your-routes-from-day-one">Version your routes from day one<a class="anchor" href="#version-your-routes-from-day-one" aria-label="Link to this section">#</a></h2>
+<p>Mobile apps and other clients cannot all update at the same moment. Putting a version in the URL lets you change the API later without breaking old clients. Laravel already prefixes everything in <code>routes/api.php</code> with <code>/api</code>, so add <code>v1</code> yourself:</p>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Facades</span>\<span class="hljs-title">Route</span>;
+
+<span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">prefix</span>(<span class="hljs-string">&#x27;v1&#x27;</span>)-&gt;<span class="hljs-title function_ invoke__">group</span>(function () {
+    <span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&#x27;health&#x27;</span>, fn () =&gt; <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">json</span>([<span class="hljs-string">&#x27;status&#x27;</span> =&gt; <span class="hljs-string">&#x27;ok&#x27;</span>]));
+});</code></pre></figure>
+<p>Visit <code>http://localhost:8000/api/v1/health</code> and you should see <code>{&quot;status&quot;:&quot;ok&quot;}</code>. A health route like this is also what load balancers and uptime monitors call.</p>
+<h2 id="use-enums-instead-of-magic-strings">Use enums instead of magic strings<a class="anchor" href="#use-enums-instead-of-magic-strings" aria-label="Link to this section">#</a></h2>
+<p>A course is either a draft or published. Instead of scattering the strings <code>&#39;draft&#39;</code> and <code>&#39;published&#39;</code> through the code, use a backed enum. It gives you autocomplete and prevents typos:</p>
+<figure class="code"><figcaption><span>app/Enums/CourseStatus.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Enums</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">enum</span> <span class="hljs-title">CourseStatus</span>: <span class="hljs-title">string</span>
+</span>{
+    <span class="hljs-keyword">case</span> Draft = <span class="hljs-string">&#x27;draft&#x27;</span>;
+    <span class="hljs-keyword">case</span> Published = <span class="hljs-string">&#x27;published&#x27;</span>;
+}</code></pre></figure>
+<h2 id="do-not-over-engineer">Do not over-engineer<a class="anchor" href="#do-not-over-engineer" aria-label="Link to this section">#</a></h2>
+<p>Layers have a cost: more files and more jumping around. If you are building a tiny CRUD app, a controller that talks to a model is fine. Add a service when a rule appears that does not belong in a controller, and add a repository when queries become complex or you want to swap or fake the data source in tests. We introduce each layer exactly when the courses API needs it.</p>
+<h2 id="recap">Recap<a class="anchor" href="#recap" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>Create the project and run <code>php artisan install:api</code>.</li>
+<li>Think in a request flow where each layer has one job.</li>
+<li>Put routes under a version prefix.</li>
+<li>Use enums for fixed sets of values.</li>
+</ul>
+<p>In <a href="../thin-controllers-validation-and-resources/index.html">part 2</a> we build the first real endpoints with validation and clean JSON responses.</p>
+
+    </div>
+    <nav class="pager" aria-label="Series navigation">
+    <span></span>
+    <a class="next" href="../../../blog/laravel/thin-controllers-validation-and-resources/index.html"><small>Next →</small><strong>Thin controllers, validation and API resources</strong></a>
+  </nav>
+    <p class="series-note">Part of the series <a href="../index.html">Laravel APIs, the clean way</a>. Questions or corrections? <a href="../../../index.html#contact">Get in touch</a>.</p>
+  </article>
+</main>
+
+<footer>© <span id="yr"></span> Pamaljith Ranasinghe · Colombo, Sri Lanka · <a href="../../../blog/feed.xml">RSS</a></footer>
+<script src="../../../js/blog.js" defer></script>
+</body>
+</html>

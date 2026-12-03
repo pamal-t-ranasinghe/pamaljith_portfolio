@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blog — Pamaljith Ranasinghe</title>
+<meta name="description" content="Let's talk about building software end to end: core concepts, software architecture, clean code and design patterns, AI engineering, cloud and more.">
+<link rel="canonical" href="https://pamaljithranasinghe.dev/blog/">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../images/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../images/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="../images/icons/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pamaljith Ranasinghe — Blog" href="../blog/feed.xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pamaljith Ranasinghe">
+<meta property="og:title" content="Blog — Pamaljith Ranasinghe">
+<meta property="og:description" content="Let's talk about building software end to end: core concepts, software architecture, clean code and design patterns, AI engineering, cloud and more.">
+<meta property="og:url" content="https://pamaljithranasinghe.dev/blog/">
+<meta property="og:image" content="https://pamaljithranasinghe.dev/images/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="../css/blog.css">
+<script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../index.html" class="logo">pamal<span>.</span>dev</a>
+    <div class="links">
+      <a class="hide-m" href="../index.html#about">About</a>
+      <a class="hide-m" href="../index.html#projects">Projects</a>
+      <a href="../blog/index.html" class="active">Blog</a>
+      <a href="../index.html#contact">Contact</a>
+      <button class="toggle" id="theme" aria-label="Toggle theme">☾</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap blog-home">
+  <header class="blog-head">
+    <span class="eyebrow">Blog</span>
+    <h1>Let's talk about building software, end to end</h1>
+  </header>
+
+  <h2 class="blog-h2">Series</h2>
+  <div class="series-grid">
+      <a class="series-card" href="../blog/laravel/index.html">
+        <h3>Laravel APIs, the clean way</h3>
+        <span class="post-foot">6 parts · 27 min of reading →</span>
+      </a>
+      <a class="series-card" href="../blog/php-internals/index.html">
+        <h3>PHP Internals</h3>
+        <span class="post-foot">1 parts · 8 min of reading →</span>
+      </a>
+  </div>
+
+  <h2 class="blog-h2">All articles</h2>
+  <div class="post-list">
+      <a class="post-card" href="../blog/php-internals/cgi-fastcgi-and-php-fpm-explained/index.html">
+        <span class="post-meta">PHP Internals · Part 1</span>
+        <h3>CGI, FastCGI and PHP-FPM, explained</h3>
+        <p>How Nginx and PHP actually talk to each other, shown step by step with animations. No jargon, just what happens to a request.</p>
+        <span class="post-foot">3 December 2026 · 8 min read</span>
+      </a>
+      <a class="post-card" href="../blog/laravel/rate-limiting-idempotency-and-logging/index.html">
+        <span class="post-meta">Laravel APIs, the clean way · Part 6</span>
+        <h3>Rate limiting, idempotency and logging</h3>
+        <p>The small reliability details that decide whether an API survives real traffic - rate limits, safe retries with idempotency keys, request IDs and useful logs.</p>
+        <span class="post-foot">26 November 2026 · 5 min read</span>
+      </a>
+      <a class="post-card" href="../blog/laravel/queues-jobs-and-email-verification/index.html">
+        <span class="post-meta">Laravel APIs, the clean way · Part 5</span>
+        <h3>Queues, jobs and email verification</h3>
+        <p>Move slow work out of the request with queued jobs, send verification emails in the background, and learn how retries, failures and transactions behave.</p>
+        <span class="post-foot">16 November 2026 · 5 min read</span>
+      </a>
+      <a class="post-card" href="../blog/laravel/token-authentication-with-sanctum/index.html">
+        <span class="post-meta">Laravel APIs, the clean way · Part 4</span>
+        <h3>Token authentication with Laravel Sanctum</h3>
+        <p>Add register, login and logout to the API with Sanctum tokens, limit what each token can do with abilities, and understand how to handle expiry and refresh.</p>
+        <span class="post-foot">5 November 2026 · 4 min read</span>
+      </a>
+      <a class="post-card" href="../blog/laravel/service-and-repository-layers/index.html">
+        <span class="post-meta">Laravel APIs, the clean way · Part 3</span>
+        <h3>Service and repository layers, and when to use them</h3>
+        <p>Move business rules into a service, data access into a repository, and permissions into policies, without turning the project into a maze of files.</p>
+        <span class="post-foot">29 October 2026 · 5 min read</span>
+      </a>
+      <a class="post-card" href="../blog/laravel/thin-controllers-validation-and-resources/index.html">
+        <span class="post-meta">Laravel APIs, the clean way · Part 2</span>
+        <h3>Thin controllers, validation and API resources</h3>
+        <p>Build the first courses endpoints with form requests for validation, API resources for clean JSON, and consistent error responses.</p>
+        <span class="post-foot">14 October 2026 · 4 min read</span>
+      </a>
+      <a class="post-card" href="../blog/laravel/structuring-a-laravel-api/index.html">
+        <span class="post-meta">Laravel APIs, the clean way · Part 1</span>
+        <h3>Structuring a Laravel API that stays easy to change</h3>
+        <p>Set up a new Laravel API project and choose a folder structure and request flow that keep controllers, business rules and data access apart.</p>
+        <span class="post-foot">6 October 2026 · 4 min read</span>
+      </a>
+  </div>
+</main>
+
+<footer>© <span id="yr"></span> Pamaljith Ranasinghe · Colombo, Sri Lanka · <a href="../blog/feed.xml">RSS</a></footer>
+<script src="../js/blog.js" defer></script>
+</body>
+</html>

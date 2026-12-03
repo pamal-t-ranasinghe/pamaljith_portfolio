@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queues, jobs and email verification — Laravel APIs, the clean way</title>
+<meta name="description" content="Move slow work out of the request with queued jobs, send verification emails in the background, and learn how retries, failures and transactions behave.">
+<link rel="canonical" href="https://pamaljithranasinghe.dev/blog/laravel/queues-jobs-and-email-verification/">
+<link rel="icon" href="../../../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../../../images/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../../../images/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="../../../images/icons/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pamaljith Ranasinghe — Blog" href="../../../blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Pamaljith Ranasinghe">
+<meta property="og:title" content="Queues, jobs and email verification — Laravel APIs, the clean way">
+<meta property="og:description" content="Move slow work out of the request with queued jobs, send verification emails in the background, and learn how retries, failures and transactions behave.">
+<meta property="og:url" content="https://pamaljithranasinghe.dev/blog/laravel/queues-jobs-and-email-verification/">
+<meta property="og:image" content="https://pamaljithranasinghe.dev/images/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../css/styles.css">
+<link rel="stylesheet" href="../../../css/blog.css">
+<script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Queues, jobs and email verification","description":"Move slow work out of the request with queued jobs, send verification emails in the background, and learn how retries, failures and transactions behave.","datePublished":"2026-11-16","dateModified":"2026-11-16","author":{"@type":"Person","name":"Pamaljith Ranasinghe","url":"https://pamaljithranasinghe.dev"},"mainEntityOfPage":"https://pamaljithranasinghe.dev/blog/laravel/queues-jobs-and-email-verification/","image":"https://pamaljithranasinghe.dev/images/icons/icon-512.png","isPartOf":{"@type":"CreativeWorkSeries","name":"Laravel APIs, the clean way"}}</script>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../../../index.html" class="logo">pamal<span>.</span>dev</a>
+    <div class="links">
+      <a class="hide-m" href="../../../index.html#about">About</a>
+      <a class="hide-m" href="../../../index.html#projects">Projects</a>
+      <a href="../../../blog/index.html" class="active">Blog</a>
+      <a href="../../../index.html#contact">Contact</a>
+      <button class="toggle" id="theme" aria-label="Toggle theme">☾</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap article-wrap">
+  <article class="article">
+    <p class="crumbs"><a href="../../index.html">Blog</a> <span>/</span> <a href="../index.html">Laravel APIs, the clean way</a> <span>/</span> Part 5</p>
+    <header>
+      <span class="eyebrow">Part 5 of 6</span>
+      <h1>Queues, jobs and email verification</h1>
+      <p class="lead">Move slow work out of the request with queued jobs, send verification emails in the background, and learn how retries, failures and transactions behave.</p>
+      <p class="byline">By Pamaljith Ranasinghe · 16 November 2026 · 5 min read</p>
+    </header>
+    <aside class="toc" aria-label="In this article"><strong>In this article</strong><ul><li><a href="#set-up-the-queue">Set up the queue</a></li><li><a href="#verify-email-addresses-in-the-background">Verify email addresses in the background</a></li><li><a href="#your-own-jobs">Your own jobs</a></li><li><a href="#retries-and-failures">Retries and failures</a></li><li><a href="#test-without-running-a-worker">Test without running a worker</a></li><li><a href="#recap">Recap</a></li></ul></aside>
+    <div class="prose">
+<p>Sending an email takes time. So does resizing an image or calling an SMS gateway. If you do these inside the request, the user waits, and a slow or failing provider turns into a slow or failing API. A <strong>queue</strong> fixes this: the request writes a small &quot;please do this later&quot; record and returns immediately, and a separate <strong>worker</strong> process does the slow work.</p>
+<p>This is part 5. In <a href="../service-and-repository-layers/index.html">part 3</a> we left room in the publish transaction for exactly this.</p>
+<h2 id="set-up-the-queue">Set up the queue<a class="anchor" href="#set-up-the-queue" aria-label="Link to this section">#</a></h2>
+<p>Laravel needs somewhere to keep waiting jobs. The simplest choice is your database, which needs no extra software:</p>
+<figure class="code"><figcaption><span>.env</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-attr">QUEUE_CONNECTION</span>=database</code></pre></figure>
+<p>New Laravel projects include the migration for the <code>jobs</code> and <code>failed_jobs</code> tables, so <code>php artisan migrate</code> is enough. Then start a worker in a separate terminal:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan queue:work</code></pre></figure>
+<p>Nothing is processed unless a worker is running. In production you do not start it by hand. A process manager such as Supervisor or systemd keeps it alive and restarts it, and you run <code>php artisan queue:restart</code> during each deploy so workers load the new code. When traffic grows, switch <code>QUEUE_CONNECTION</code> to Redis without changing any job code.</p>
+<h2 id="verify-email-addresses-in-the-background">Verify email addresses in the background<a class="anchor" href="#verify-email-addresses-in-the-background" aria-label="Link to this section">#</a></h2>
+<p>Laravel&#39;s <code>MustVerifyEmail</code> contract and notification already do most of the work. Mark the model:</p>
+<figure class="code"><figcaption><span>app/Models/User.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Contracts</span>\<span class="hljs-title">Auth</span>\<span class="hljs-title">MustVerifyEmail</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">User</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">Authenticatable</span> <span class="hljs-keyword">implements</span> <span class="hljs-title">MustVerifyEmail</span>
+</span>{
+    <span class="hljs-comment">// ...</span>
+}</code></pre></figure>
+<p>By default the verification email is sent immediately. To queue it, extend Laravel&#39;s notification and add <code>ShouldQueue</code>:</p>
+<figure class="code"><figcaption><span>app/Notifications/VerifyEmailQueued.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Notifications</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Auth</span>\<span class="hljs-title">Notifications</span>\<span class="hljs-title">VerifyEmail</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Bus</span>\<span class="hljs-title">Queueable</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Contracts</span>\<span class="hljs-title">Queue</span>\<span class="hljs-title">ShouldQueue</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">VerifyEmailQueued</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">VerifyEmail</span> <span class="hljs-keyword">implements</span> <span class="hljs-title">ShouldQueue</span>
+</span>{
+    <span class="hljs-keyword">use</span> <span class="hljs-title">Queueable</span>;
+}</code></pre></figure>
+<p>Then tell the user model to use it:</p>
+<figure class="code"><figcaption><span>app/Models/User.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Notifications</span>\<span class="hljs-title">VerifyEmailQueued</span>;
+
+<span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">sendEmailVerificationNotification</span>(<span class="hljs-params"></span>): <span class="hljs-title">void</span>
+</span>{
+    <span class="hljs-variable language_">$this</span>-&gt;<span class="hljs-title function_ invoke__">notify</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">VerifyEmailQueued</span>);
+}</code></pre></figure>
+<p>Call <code>$user-&gt;sendEmailVerificationNotification()</code> after registering. The register request now returns instantly, and the email goes out a moment later from the worker.</p>
+<h3 id="the-verification-link">The verification link<a class="anchor" href="#the-verification-link" aria-label="Link to this section">#</a></h3>
+<p>The email contains a <strong>signed URL</strong>: a link with a signature that proves it came from your app and was not edited. An API has no web routes, so define the route that Laravel&#39;s notification expects, named <code>verification.verify</code>:</p>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Controllers</span>\<span class="hljs-title">Api</span>\<span class="hljs-title">V1</span>\<span class="hljs-title">VerifyEmailController</span>;
+
+<span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&#x27;email/verify/{id}/{hash}&#x27;</span>, <span class="hljs-title class_">VerifyEmailController</span>::<span class="hljs-variable language_">class</span>)
+    -&gt;<span class="hljs-title function_ invoke__">middleware</span>([<span class="hljs-string">&#x27;signed&#x27;</span>, <span class="hljs-string">&#x27;throttle:6,1&#x27;</span>])
+    -&gt;<span class="hljs-title function_ invoke__">name</span>(<span class="hljs-string">&#x27;verification.verify&#x27;</span>);</code></pre></figure>
+<figure class="code"><figcaption><span>app/Http/Controllers/Api/V1/VerifyEmailController.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Http</span>\<span class="hljs-title class_">Controllers</span>\<span class="hljs-title class_">Api</span>\<span class="hljs-title class_">V1</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Controllers</span>\<span class="hljs-title">Controller</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Models</span>\<span class="hljs-title">User</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Auth</span>\<span class="hljs-title">Events</span>\<span class="hljs-title">Verified</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">JsonResponse</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">VerifyEmailController</span> <span class="hljs-keyword">extends</span> <span class="hljs-title">Controller</span>
+</span>{
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">__invoke</span>(<span class="hljs-params"><span class="hljs-keyword">string</span> <span class="hljs-variable">$id</span>, <span class="hljs-keyword">string</span> <span class="hljs-variable">$hash</span></span>): <span class="hljs-title">JsonResponse</span>
+    </span>{
+        <span class="hljs-variable">$user</span> = <span class="hljs-title class_">User</span>::<span class="hljs-title function_ invoke__">findOrFail</span>(<span class="hljs-variable">$id</span>);
+
+        <span class="hljs-title function_ invoke__">abort_unless</span>(<span class="hljs-title function_ invoke__">hash_equals</span>(<span class="hljs-title function_ invoke__">sha1</span>(<span class="hljs-variable">$user</span>-&gt;<span class="hljs-title function_ invoke__">getEmailForVerification</span>()), <span class="hljs-variable">$hash</span>), <span class="hljs-number">403</span>);
+
+        <span class="hljs-keyword">if</span> (! <span class="hljs-variable">$user</span>-&gt;<span class="hljs-title function_ invoke__">hasVerifiedEmail</span>()) {
+            <span class="hljs-variable">$user</span>-&gt;<span class="hljs-title function_ invoke__">markEmailAsVerified</span>();
+            <span class="hljs-title function_ invoke__">event</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Verified</span>(<span class="hljs-variable">$user</span>));
+        }
+
+        <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">json</span>([<span class="hljs-string">&#x27;message&#x27;</span> =&gt; <span class="hljs-string">&#x27;Email verified.&#x27;</span>]);
+    }
+}</code></pre></figure>
+<p>Two checks protect this route: the <code>signed</code> middleware rejects any link whose signature does not match, and the hash check makes sure the link belongs to that user&#39;s current email address.</p>
+<p>If your front end is a separate app, you usually want the link to open a page there instead. <code>VerifyEmail::createUrlUsing()</code> lets you build that URL. Let the front end call this API route when the page loads.</p>
+<p>A &quot;resend&quot; endpoint is one line behind <code>auth:sanctum</code> and a throttle:</p>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">post</span>(<span class="hljs-string">&#x27;email/resend&#x27;</span>, function (Request <span class="hljs-variable">$request</span>) {
+    <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">user</span>()-&gt;<span class="hljs-title function_ invoke__">sendEmailVerificationNotification</span>();
+
+    <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">noContent</span>();
+})-&gt;<span class="hljs-title function_ invoke__">middleware</span>([<span class="hljs-string">&#x27;auth:sanctum&#x27;</span>, <span class="hljs-string">&#x27;throttle:3,1&#x27;</span>]);</code></pre></figure>
+<h2 id="your-own-jobs">Your own jobs<a class="anchor" href="#your-own-jobs" aria-label="Link to this section">#</a></h2>
+<p>Notifications are one use of the queue. Any slow task can be a job. Suppose publishing a course should notify subscribers:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan make:job NotifySubscribersOfCourse</code></pre></figure>
+<figure class="code"><figcaption><span>app/Jobs/NotifySubscribersOfCourse.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Jobs</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Models</span>\<span class="hljs-title">Course</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Bus</span>\<span class="hljs-title">Queueable</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Contracts</span>\<span class="hljs-title">Queue</span>\<span class="hljs-title">ShouldQueue</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Foundation</span>\<span class="hljs-title">Bus</span>\<span class="hljs-title">Dispatchable</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Queue</span>\<span class="hljs-title">InteractsWithQueue</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Queue</span>\<span class="hljs-title">SerializesModels</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">NotifySubscribersOfCourse</span> <span class="hljs-keyword">implements</span> <span class="hljs-title">ShouldQueue</span>
+</span>{
+    <span class="hljs-keyword">use</span> <span class="hljs-title">Dispatchable</span>, <span class="hljs-title">InteractsWithQueue</span>, <span class="hljs-title">Queueable</span>, <span class="hljs-title">SerializesModels</span>;
+
+    <span class="hljs-keyword">public</span> <span class="hljs-keyword">int</span> <span class="hljs-variable">$tries</span> = <span class="hljs-number">3</span>;
+
+    <span class="hljs-comment">/** Seconds to wait before each retry. */</span>
+    <span class="hljs-keyword">public</span> <span class="hljs-keyword">array</span> <span class="hljs-variable">$backoff</span> = [<span class="hljs-number">10</span>, <span class="hljs-number">60</span>, <span class="hljs-number">300</span>];
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">__construct</span>(<span class="hljs-params"><span class="hljs-keyword">public</span> Course <span class="hljs-variable">$course</span></span>) </span>{}
+
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">handle</span>(<span class="hljs-params"></span>): <span class="hljs-title">void</span>
+    </span>{
+        <span class="hljs-comment">// send the notifications here</span>
+    }
+}</code></pre></figure>
+<p><code>SerializesModels</code> stores only the course <strong>id</strong> in the queue and loads a fresh copy when the job runs. That is why the job sees current data, and why you should never rely on the model being exactly as it was when you dispatched.</p>
+<p>Dispatch it from the service, in the publish method from part 3:</p>
+<figure class="code"><figcaption><span>app/Services/CourseService.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">return</span> DB::<span class="hljs-title function_ invoke__">transaction</span>(function () <span class="hljs-keyword">use</span> ($<span class="hljs-title">course</span>) {
+    $<span class="hljs-title">published</span> = $<span class="hljs-title">this</span>-&gt;<span class="hljs-title">courses</span>-&gt;<span class="hljs-title">update</span>($<span class="hljs-title">course</span>, [&#x27;<span class="hljs-title">status</span>&#x27; =&gt; <span class="hljs-title">CourseStatus</span>::<span class="hljs-title">Published</span>]);
+
+    <span class="hljs-title class_">NotifySubscribersOfCourse</span>::<span class="hljs-title function_ invoke__">dispatch</span>(<span class="hljs-variable">$published</span>)-&gt;<span class="hljs-title function_ invoke__">afterCommit</span>();
+
+    <span class="hljs-keyword">return</span> <span class="hljs-variable">$published</span>;
+});</code></pre></figure>
+<p><strong><code>afterCommit()</code> matters.</strong> Without it, a fast worker can pick up the job before the transaction has committed, find the old data, and notify about a course that still looks like a draft. With it, the job is only dispatched once the data is safely saved, and it is dropped if the transaction rolls back.</p>
+<h2 id="retries-and-failures">Retries and failures<a class="anchor" href="#retries-and-failures" aria-label="Link to this section">#</a></h2>
+<p>Jobs fail: the mail server is down, an API times out. Laravel retries up to <code>$tries</code> times, waiting as long as <code>$backoff</code> says. When all attempts are used, the job lands in the <code>failed_jobs</code> table, where you can inspect and retry it:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">php artisan queue:failed
+php artisan queue:retry all</code></pre></figure>
+<p>You can also react to a final failure by adding a <code>failed(Throwable $e)</code> method to the job, for example to log it or alert someone.</p>
+<p>Because a job can run more than once (a retry, or a worker that crashed halfway), design jobs to be <strong>safe to repeat</strong>. Sending the same &quot;course published&quot; email twice is annoying; charging a card twice is a disaster. Check whether the work was already done before doing it.</p>
+<h2 id="test-without-running-a-worker">Test without running a worker<a class="anchor" href="#test-without-running-a-worker" aria-label="Link to this section">#</a></h2>
+<p>In tests you do not want real jobs to run. <code>Queue::fake()</code> replaces the queue and lets you assert what would have been dispatched:</p>
+<figure class="code"><figcaption><span>tests/Feature/PublishCourseTest.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">App</span>\<span class="hljs-title">Jobs</span>\<span class="hljs-title">NotifySubscribersOfCourse</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Facades</span>\<span class="hljs-title">Queue</span>;
+
+<span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">test_publishing_dispatches_the_notification_job</span>(<span class="hljs-params"></span>): <span class="hljs-title">void</span>
+</span>{
+    <span class="hljs-title class_">Queue</span>::<span class="hljs-title function_ invoke__">fake</span>();
+
+    <span class="hljs-variable">$user</span> = <span class="hljs-title class_">User</span>::<span class="hljs-title function_ invoke__">factory</span>()-&gt;<span class="hljs-title function_ invoke__">create</span>();
+    <span class="hljs-variable">$course</span> = <span class="hljs-title class_">Course</span>::<span class="hljs-title function_ invoke__">create</span>([
+        <span class="hljs-string">&#x27;user_id&#x27;</span> =&gt; <span class="hljs-variable">$user</span>-&gt;id,
+        <span class="hljs-string">&#x27;title&#x27;</span> =&gt; <span class="hljs-string">&#x27;Intro to Laravel&#x27;</span>,
+        <span class="hljs-string">&#x27;description&#x27;</span> =&gt; <span class="hljs-string">&#x27;A first course.&#x27;</span>,
+        <span class="hljs-string">&#x27;price_cents&#x27;</span> =&gt; <span class="hljs-number">2500</span>,
+    ]);
+
+    <span class="hljs-title class_">Sanctum</span>::<span class="hljs-title function_ invoke__">actingAs</span>(<span class="hljs-variable">$user</span>);
+    <span class="hljs-variable language_">$this</span>-&gt;<span class="hljs-title function_ invoke__">postJson</span>(<span class="hljs-string">&quot;/api/v1/courses/<span class="hljs-subst">{$course-&gt;id}</span>/publish&quot;</span>)-&gt;<span class="hljs-title function_ invoke__">assertOk</span>();
+
+    <span class="hljs-title class_">Queue</span>::<span class="hljs-title function_ invoke__">assertPushed</span>(<span class="hljs-title class_">NotifySubscribersOfCourse</span>::<span class="hljs-variable language_">class</span>);
+}</code></pre></figure>
+<h2 id="recap">Recap<a class="anchor" href="#recap" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>Put slow or unreliable work in a <strong>queued job</strong> and run a <strong>worker</strong>.</li>
+<li>Queue the verification email by extending <code>VerifyEmail</code> and implementing <code>ShouldQueue</code>.</li>
+<li>Use <code>afterCommit()</code> when a job depends on data from a transaction.</li>
+<li>Set <code>$tries</code> and <code>$backoff</code>, watch <code>failed_jobs</code>, and make jobs safe to repeat.</li>
+</ul>
+<p>In the last part, <a href="../rate-limiting-idempotency-and-logging/index.html">part 6</a>, we make the API dependable under real traffic.</p>
+
+    </div>
+    <nav class="pager" aria-label="Series navigation">
+    <a class="prev" href="../../../blog/laravel/token-authentication-with-sanctum/index.html"><small>← Previous</small><strong>Token authentication with Laravel Sanctum</strong></a>
+    <a class="next" href="../../../blog/laravel/rate-limiting-idempotency-and-logging/index.html"><small>Next →</small><strong>Rate limiting, idempotency and logging</strong></a>
+  </nav>
+    <p class="series-note">Part of the series <a href="../index.html">Laravel APIs, the clean way</a>. Questions or corrections? <a href="../../../index.html#contact">Get in touch</a>.</p>
+  </article>
+</main>
+
+<footer>© <span id="yr"></span> Pamaljith Ranasinghe · Colombo, Sri Lanka · <a href="../../../blog/feed.xml">RSS</a></footer>
+<script src="../../../js/blog.js" defer></script>
+</body>
+</html>

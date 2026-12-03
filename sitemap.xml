@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://pamaljithranasinghe.dev/</loc></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/</loc></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/laravel/</loc></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/php-internals/</loc></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/php-internals/cgi-fastcgi-and-php-fpm-explained/</loc><lastmod>2026-12-03</lastmod></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/laravel/rate-limiting-idempotency-and-logging/</loc><lastmod>2026-11-26</lastmod></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/laravel/queues-jobs-and-email-verification/</loc><lastmod>2026-11-16</lastmod></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/laravel/token-authentication-with-sanctum/</loc><lastmod>2026-11-05</lastmod></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/laravel/service-and-repository-layers/</loc><lastmod>2026-10-29</lastmod></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/laravel/thin-controllers-validation-and-resources/</loc><lastmod>2026-10-14</lastmod></url>
+  <url><loc>https://pamaljithranasinghe.dev/blog/laravel/structuring-a-laravel-api/</loc><lastmod>2026-10-06</lastmod></url>
+</urlset>

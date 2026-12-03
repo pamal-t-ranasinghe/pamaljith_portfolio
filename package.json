@@ -1,0 +1,13 @@
+{
+  "name": "pamal-portfolio",
+  "private": true,
+  "type": "module",
+  "description": "Portfolio site. The blog is generated from Markdown in blog-src/ by scripts/build-blog.mjs; generated pages are committed, so hosting needs no build step.",
+  "scripts": {
+    "blog:build": "node scripts/build-blog.mjs"
+  },
+  "devDependencies": {
+    "highlight.js": "^11.10.0",
+    "marked": "^14.1.0"
+  }
+}

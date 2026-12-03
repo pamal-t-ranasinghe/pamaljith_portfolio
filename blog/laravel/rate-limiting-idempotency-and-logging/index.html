@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate limiting, idempotency and logging — Laravel APIs, the clean way</title>
+<meta name="description" content="The small reliability details that decide whether an API survives real traffic - rate limits, safe retries with idempotency keys, request IDs and useful logs.">
+<link rel="canonical" href="https://pamaljithranasinghe.dev/blog/laravel/rate-limiting-idempotency-and-logging/">
+<link rel="icon" href="../../../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../../../images/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../../../images/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="../../../images/icons/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pamaljith Ranasinghe — Blog" href="../../../blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Pamaljith Ranasinghe">
+<meta property="og:title" content="Rate limiting, idempotency and logging — Laravel APIs, the clean way">
+<meta property="og:description" content="The small reliability details that decide whether an API survives real traffic - rate limits, safe retries with idempotency keys, request IDs and useful logs.">
+<meta property="og:url" content="https://pamaljithranasinghe.dev/blog/laravel/rate-limiting-idempotency-and-logging/">
+<meta property="og:image" content="https://pamaljithranasinghe.dev/images/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../css/styles.css">
+<link rel="stylesheet" href="../../../css/blog.css">
+<script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Rate limiting, idempotency and logging","description":"The small reliability details that decide whether an API survives real traffic - rate limits, safe retries with idempotency keys, request IDs and useful logs.","datePublished":"2026-11-26","dateModified":"2026-11-26","author":{"@type":"Person","name":"Pamaljith Ranasinghe","url":"https://pamaljithranasinghe.dev"},"mainEntityOfPage":"https://pamaljithranasinghe.dev/blog/laravel/rate-limiting-idempotency-and-logging/","image":"https://pamaljithranasinghe.dev/images/icons/icon-512.png","isPartOf":{"@type":"CreativeWorkSeries","name":"Laravel APIs, the clean way"}}</script>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../../../index.html" class="logo">pamal<span>.</span>dev</a>
+    <div class="links">
+      <a class="hide-m" href="../../../index.html#about">About</a>
+      <a class="hide-m" href="../../../index.html#projects">Projects</a>
+      <a href="../../../blog/index.html" class="active">Blog</a>
+      <a href="../../../index.html#contact">Contact</a>
+      <button class="toggle" id="theme" aria-label="Toggle theme">☾</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap article-wrap">
+  <article class="article">
+    <p class="crumbs"><a href="../../index.html">Blog</a> <span>/</span> <a href="../index.html">Laravel APIs, the clean way</a> <span>/</span> Part 6</p>
+    <header>
+      <span class="eyebrow">Part 6 of 6</span>
+      <h1>Rate limiting, idempotency and logging</h1>
+      <p class="lead">The small reliability details that decide whether an API survives real traffic - rate limits, safe retries with idempotency keys, request IDs and useful logs.</p>
+      <p class="byline">By Pamaljith Ranasinghe · 26 November 2026 · 5 min read</p>
+    </header>
+    <aside class="toc" aria-label="In this article"><strong>In this article</strong><ul><li><a href="#rate-limiting">Rate limiting</a></li><li><a href="#idempotency-keys-safe-retries">Idempotency keys: safe retries</a></li><li><a href="#request-ids">Request IDs</a></li><li><a href="#logging-that-helps">Logging that helps</a></li><li><a href="#where-to-go-from-here">Where to go from here</a></li><li><a href="#recap">Recap</a></li></ul></aside>
+    <div class="prose">
+<p>An API that works on your laptop meets a different world in production. Clients retry when a connection drops. A mobile app sends the same &quot;pay&quot; request twice because the user tapped twice. Someone hammers the login route. And when something goes wrong at 2 a.m., you need to find the one failing request among thousands.</p>
+<p>This final part adds four small pieces that handle exactly those situations: rate limiting, idempotency keys, request IDs and structured logging. It continues from <a href="../queues-jobs-and-email-verification/index.html">part 5</a>.</p>
+<h2 id="rate-limiting">Rate limiting<a class="anchor" href="#rate-limiting" aria-label="Link to this section">#</a></h2>
+<p>A rate limit says &quot;this client may make N requests per minute&quot;. It protects you from accidents (a buggy client in an endless loop) and from attacks (password guessing). Define named limiters in the service provider:</p>
+<figure class="code"><figcaption><span>app/Providers/AppServiceProvider.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Cache</span>\<span class="hljs-title">RateLimiting</span>\<span class="hljs-title">Limit</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Request</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Facades</span>\<span class="hljs-title">RateLimiter</span>;
+
+<span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">boot</span>(<span class="hljs-params"></span>): <span class="hljs-title">void</span>
+</span>{
+    <span class="hljs-comment">// General limit: per user when logged in, otherwise per IP address.</span>
+    <span class="hljs-title class_">RateLimiter</span>::<span class="hljs-keyword">for</span>(<span class="hljs-string">&#x27;api&#x27;</span>, <span class="hljs-function"><span class="hljs-keyword">function</span> (<span class="hljs-params">Request <span class="hljs-variable">$request</span></span>) </span>{
+        <span class="hljs-keyword">return</span> <span class="hljs-title class_">Limit</span>::<span class="hljs-title function_ invoke__">perMinute</span>(<span class="hljs-number">60</span>)-&gt;<span class="hljs-title function_ invoke__">by</span>(<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">user</span>()?-&gt;id ?: <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">ip</span>());
+    });
+
+    <span class="hljs-comment">// Strict limit for login: per email and IP, so one attacker cannot try</span>
+    <span class="hljs-comment">// thousands of passwords against one account.</span>
+    <span class="hljs-title class_">RateLimiter</span>::<span class="hljs-keyword">for</span>(<span class="hljs-string">&#x27;login&#x27;</span>, <span class="hljs-function"><span class="hljs-keyword">function</span> (<span class="hljs-params">Request <span class="hljs-variable">$request</span></span>) </span>{
+        <span class="hljs-keyword">return</span> <span class="hljs-title class_">Limit</span>::<span class="hljs-title function_ invoke__">perMinute</span>(<span class="hljs-number">5</span>)-&gt;<span class="hljs-title function_ invoke__">by</span>(<span class="hljs-title function_ invoke__">strtolower</span>((<span class="hljs-keyword">string</span>) <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">input</span>(<span class="hljs-string">&#x27;email&#x27;</span>)).<span class="hljs-string">&#x27;|&#x27;</span>.<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">ip</span>());
+    });
+}</code></pre></figure>
+<p>Apply them. The general limiter goes on the whole API group, and the login limiter on the login route:</p>
+<figure class="code"><figcaption><span>bootstrap/app.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">-&gt;<span class="hljs-title function_ invoke__">withMiddleware</span>(function (Middleware <span class="hljs-variable">$middleware</span>) {
+    <span class="hljs-variable">$middleware</span>-&gt;<span class="hljs-title function_ invoke__">throttleApi</span>();   <span class="hljs-comment">// applies the &quot;api&quot; limiter to every API route</span>
+})</code></pre></figure>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">post</span>(<span class="hljs-string">&#x27;login&#x27;</span>, [<span class="hljs-title class_">AuthController</span>::<span class="hljs-variable language_">class</span>, <span class="hljs-string">&#x27;login&#x27;</span>])-&gt;<span class="hljs-title function_ invoke__">middleware</span>(<span class="hljs-string">&#x27;throttle:login&#x27;</span>);</code></pre></figure>
+<p>When a client goes over the limit, Laravel returns <code>429 Too Many Requests</code> with a <code>Retry-After</code> header. Well-behaved clients use that header to wait.</p>
+<blockquote>
+<p><strong>Behind a proxy or load balancer?</strong> Configure trusted proxies, or every request appears to come from the proxy&#39;s IP and all your users share one limit.</p>
+</blockquote>
+<h2 id="idempotency-keys-safe-retries">Idempotency keys: safe retries<a class="anchor" href="#idempotency-keys-safe-retries" aria-label="Link to this section">#</a></h2>
+<p>Here is the problem. A client sends <code>POST /payments</code>. The server charges the card, but the response is lost on a bad network. The client cannot know whether it worked, so it retries, and the customer is charged twice.</p>
+<p>The fix is an <strong>idempotency key</strong>. The client generates a unique value for each real-world action and sends it in a header. The server remembers the response for that key, and if the same key arrives again, it returns the stored response instead of doing the work again.</p>
+<figure class="code"><figcaption><span>app/Http/Middleware/EnsureIdempotency.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Http</span>\<span class="hljs-title class_">Middleware</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">Closure</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Request</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Facades</span>\<span class="hljs-title">Cache</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Symfony</span>\<span class="hljs-title">Component</span>\<span class="hljs-title">HttpFoundation</span>\<span class="hljs-title">Response</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">EnsureIdempotency</span>
+</span>{
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">handle</span>(<span class="hljs-params">Request <span class="hljs-variable">$request</span>, <span class="hljs-built_in">Closure</span> <span class="hljs-variable">$next</span></span>): <span class="hljs-title">Response</span>
+    </span>{
+        <span class="hljs-variable">$key</span> = <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">header</span>(<span class="hljs-string">&#x27;Idempotency-Key&#x27;</span>);
+
+        <span class="hljs-keyword">if</span> (! <span class="hljs-variable">$key</span> || ! <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">isMethod</span>(<span class="hljs-string">&#x27;POST&#x27;</span>)) {
+            <span class="hljs-keyword">return</span> <span class="hljs-variable">$next</span>(<span class="hljs-variable">$request</span>);
+        }
+
+        <span class="hljs-keyword">if</span> (<span class="hljs-title function_ invoke__">strlen</span>(<span class="hljs-variable">$key</span>) &gt; <span class="hljs-number">100</span>) {
+            <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">json</span>([<span class="hljs-string">&#x27;message&#x27;</span> =&gt; <span class="hljs-string">&#x27;Idempotency-Key is too long.&#x27;</span>], <span class="hljs-number">422</span>);
+        }
+
+        <span class="hljs-comment">// Scope the key to the user and the endpoint so keys cannot collide.</span>
+        <span class="hljs-variable">$cacheKey</span> = <span class="hljs-string">&#x27;idem:&#x27;</span>.(<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">user</span>()?-&gt;id ?? <span class="hljs-string">&#x27;guest&#x27;</span>).<span class="hljs-string">&#x27;:&#x27;</span>.<span class="hljs-title function_ invoke__">sha1</span>(<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">path</span>().<span class="hljs-string">&#x27;|&#x27;</span>.<span class="hljs-variable">$key</span>);
+        <span class="hljs-variable">$fingerprint</span> = <span class="hljs-title function_ invoke__">sha1</span>(<span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">getContent</span>());
+
+        <span class="hljs-keyword">if</span> (<span class="hljs-variable">$stored</span> = <span class="hljs-title class_">Cache</span>::<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-variable">$cacheKey</span>)) {
+            <span class="hljs-keyword">if</span> (<span class="hljs-variable">$stored</span>[<span class="hljs-string">&#x27;fingerprint&#x27;</span>] !== <span class="hljs-variable">$fingerprint</span>) {
+                <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">json</span>([<span class="hljs-string">&#x27;message&#x27;</span> =&gt; <span class="hljs-string">&#x27;This Idempotency-Key was already used with a different request.&#x27;</span>], <span class="hljs-number">422</span>);
+            }
+
+            <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>(<span class="hljs-variable">$stored</span>[<span class="hljs-string">&#x27;body&#x27;</span>], <span class="hljs-variable">$stored</span>[<span class="hljs-string">&#x27;status&#x27;</span>], [<span class="hljs-string">&#x27;Content-Type&#x27;</span> =&gt; <span class="hljs-variable">$stored</span>[<span class="hljs-string">&#x27;type&#x27;</span>], <span class="hljs-string">&#x27;Idempotent-Replayed&#x27;</span> =&gt; <span class="hljs-string">&#x27;true&#x27;</span>]);
+        }
+
+        <span class="hljs-comment">// Stop two identical requests that arrive at the same moment.</span>
+        <span class="hljs-variable">$lock</span> = <span class="hljs-title class_">Cache</span>::<span class="hljs-title function_ invoke__">lock</span>(<span class="hljs-variable">$cacheKey</span>.<span class="hljs-string">&#x27;:lock&#x27;</span>, <span class="hljs-number">10</span>);
+
+        <span class="hljs-keyword">if</span> (! <span class="hljs-variable">$lock</span>-&gt;<span class="hljs-title function_ invoke__">get</span>()) {
+            <span class="hljs-keyword">return</span> <span class="hljs-title function_ invoke__">response</span>()-&gt;<span class="hljs-title function_ invoke__">json</span>([<span class="hljs-string">&#x27;message&#x27;</span> =&gt; <span class="hljs-string">&#x27;A request with this key is still being processed.&#x27;</span>], <span class="hljs-number">409</span>);
+        }
+
+        <span class="hljs-keyword">try</span> {
+            <span class="hljs-variable">$response</span> = <span class="hljs-variable">$next</span>(<span class="hljs-variable">$request</span>);
+
+            <span class="hljs-keyword">if</span> (<span class="hljs-variable">$response</span>-&gt;<span class="hljs-title function_ invoke__">getStatusCode</span>() &lt; <span class="hljs-number">500</span>) {
+                <span class="hljs-title class_">Cache</span>::<span class="hljs-title function_ invoke__">put</span>(<span class="hljs-variable">$cacheKey</span>, [
+                    <span class="hljs-string">&#x27;fingerprint&#x27;</span> =&gt; <span class="hljs-variable">$fingerprint</span>,
+                    <span class="hljs-string">&#x27;status&#x27;</span> =&gt; <span class="hljs-variable">$response</span>-&gt;<span class="hljs-title function_ invoke__">getStatusCode</span>(),
+                    <span class="hljs-string">&#x27;body&#x27;</span> =&gt; <span class="hljs-variable">$response</span>-&gt;<span class="hljs-title function_ invoke__">getContent</span>(),
+                    <span class="hljs-string">&#x27;type&#x27;</span> =&gt; <span class="hljs-variable">$response</span>-&gt;headers-&gt;<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&#x27;Content-Type&#x27;</span>, <span class="hljs-string">&#x27;application/json&#x27;</span>),
+                ], <span class="hljs-title function_ invoke__">now</span>()-&gt;<span class="hljs-title function_ invoke__">addDay</span>());
+            }
+
+            <span class="hljs-keyword">return</span> <span class="hljs-variable">$response</span>;
+        } <span class="hljs-keyword">finally</span> {
+            <span class="hljs-variable">$lock</span>-&gt;<span class="hljs-title function_ invoke__">release</span>();
+        }
+    }
+}</code></pre></figure>
+<p>Read it in three parts:</p>
+<ol>
+<li><strong>Replay.</strong> If the key was seen, return the saved response with a <code>Idempotent-Replayed: true</code> header. No work is repeated.</li>
+<li><strong>Mismatch.</strong> If the same key comes with a different body, that is a client bug, so reject it instead of returning an unrelated response.</li>
+<li><strong>Lock.</strong> If two identical requests arrive at the same instant, only one runs and the other gets <code>409</code>.</li>
+</ol>
+<p>Server errors (<code>5xx</code>) are not stored, so a retry after a real failure can run again.</p>
+<p>Register it under a short name and use it only where repeating an action is dangerous, such as payments or enrolment:</p>
+<figure class="code"><figcaption><span>bootstrap/app.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-variable">$middleware</span>-&gt;<span class="hljs-title function_ invoke__">alias</span>([<span class="hljs-string">&#x27;idempotent&#x27;</span> =&gt; <span class="hljs-title class_">\App\Http\Middleware\EnsureIdempotency</span>::<span class="hljs-variable language_">class</span>]);</code></pre></figure>
+<figure class="code"><figcaption><span>routes/api.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-title class_">Route</span>::<span class="hljs-title function_ invoke__">post</span>(<span class="hljs-string">&#x27;courses/{course}/enrol&#x27;</span>, <span class="hljs-title class_">EnrolController</span>::<span class="hljs-variable language_">class</span>)-&gt;<span class="hljs-title function_ invoke__">middleware</span>(<span class="hljs-string">&#x27;idempotent&#x27;</span>);</code></pre></figure>
+<p>The cache store you use must support locks (the database, Redis and file stores do).</p>
+<h2 id="request-ids">Request IDs<a class="anchor" href="#request-ids" aria-label="Link to this section">#</a></h2>
+<p>When a user reports &quot;it failed at 14:03&quot;, you need to find that one request. Give every request a unique ID, put it in every log line, and send it back in a response header so the user, the front end and your logs all share one reference.</p>
+<figure class="code"><figcaption><span>app/Http/Middleware/AssignRequestId.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">namespace</span> <span class="hljs-title class_">App</span>\<span class="hljs-title class_">Http</span>\<span class="hljs-title class_">Middleware</span>;
+
+<span class="hljs-keyword">use</span> <span class="hljs-title">Closure</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Http</span>\<span class="hljs-title">Request</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Facades</span>\<span class="hljs-title">Log</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Str</span>;
+<span class="hljs-keyword">use</span> <span class="hljs-title">Symfony</span>\<span class="hljs-title">Component</span>\<span class="hljs-title">HttpFoundation</span>\<span class="hljs-title">Response</span>;
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">AssignRequestId</span>
+</span>{
+    <span class="hljs-keyword">public</span> <span class="hljs-function"><span class="hljs-keyword">function</span> <span class="hljs-title">handle</span>(<span class="hljs-params">Request <span class="hljs-variable">$request</span>, <span class="hljs-built_in">Closure</span> <span class="hljs-variable">$next</span></span>): <span class="hljs-title">Response</span>
+    </span>{
+        <span class="hljs-variable">$incoming</span> = <span class="hljs-variable">$request</span>-&gt;<span class="hljs-title function_ invoke__">header</span>(<span class="hljs-string">&#x27;X-Request-Id&#x27;</span>);
+
+        <span class="hljs-comment">// Accept an ID from a gateway only if it is a real UUID, so clients</span>
+        <span class="hljs-comment">// cannot inject arbitrary text into your logs.</span>
+        <span class="hljs-variable">$id</span> = (<span class="hljs-variable">$incoming</span> &amp;&amp; <span class="hljs-title class_">Str</span>::<span class="hljs-title function_ invoke__">isUuid</span>(<span class="hljs-variable">$incoming</span>)) ? <span class="hljs-variable">$incoming</span> : (<span class="hljs-keyword">string</span>) <span class="hljs-title class_">Str</span>::<span class="hljs-title function_ invoke__">uuid</span>();
+
+        <span class="hljs-variable">$request</span>-&gt;headers-&gt;<span class="hljs-title function_ invoke__">set</span>(<span class="hljs-string">&#x27;X-Request-Id&#x27;</span>, <span class="hljs-variable">$id</span>);
+        <span class="hljs-title class_">Log</span>::<span class="hljs-title function_ invoke__">withContext</span>([<span class="hljs-string">&#x27;request_id&#x27;</span> =&gt; <span class="hljs-variable">$id</span>]);
+
+        <span class="hljs-variable">$response</span> = <span class="hljs-variable">$next</span>(<span class="hljs-variable">$request</span>);
+        <span class="hljs-variable">$response</span>-&gt;headers-&gt;<span class="hljs-title function_ invoke__">set</span>(<span class="hljs-string">&#x27;X-Request-Id&#x27;</span>, <span class="hljs-variable">$id</span>);
+
+        <span class="hljs-keyword">return</span> <span class="hljs-variable">$response</span>;
+    }
+}</code></pre></figure>
+<p>Run it first on every API request:</p>
+<figure class="code"><figcaption><span>bootstrap/app.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-variable">$middleware</span>-&gt;<span class="hljs-title function_ invoke__">api</span>(<span class="hljs-attr">prepend</span>: [<span class="hljs-title class_">\App\Http\Middleware\AssignRequestId</span>::<span class="hljs-variable language_">class</span>]);</code></pre></figure>
+<p><code>Log::withContext</code> attaches the ID to <strong>every</strong> log line written during the request, including ones from deep inside services and jobs dispatched from it. You never pass the ID around by hand.</p>
+<h2 id="logging-that-helps">Logging that helps<a class="anchor" href="#logging-that-helps" aria-label="Link to this section">#</a></h2>
+<p>Plain text lines like &quot;something went wrong&quot; do not help at 2 a.m. Log events with structured data you can search:</p>
+<figure class="code"><figcaption><span>app/Services/CourseService.php</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-keyword">use</span> <span class="hljs-title">Illuminate</span>\<span class="hljs-title">Support</span>\<span class="hljs-title">Facades</span>\<span class="hljs-title">Log</span>;
+
+<span class="hljs-title class_">Log</span>::<span class="hljs-title function_ invoke__">info</span>(<span class="hljs-string">&#x27;course.published&#x27;</span>, [
+    <span class="hljs-string">&#x27;course_id&#x27;</span> =&gt; <span class="hljs-variable">$course</span>-&gt;id,
+    <span class="hljs-string">&#x27;owner_id&#x27;</span> =&gt; <span class="hljs-variable">$course</span>-&gt;user_id,
+]);</code></pre></figure>
+<p>A few habits make logs useful rather than noisy:</p>
+<ul>
+<li>Use a stable event name (<code>course.published</code>) and put the details in the context array. It is easy to search and count.</li>
+<li>Use levels honestly: <code>info</code> for normal events, <code>warning</code> for things that deserve attention, <code>error</code> for failures.</li>
+<li><strong>Never log secrets</strong>: passwords, tokens, full card numbers or personal details you do not need.</li>
+<li>Rotate log files so the disk does not fill up. In <code>.env</code>, use the daily channel:</li>
+</ul>
+<figure class="code"><figcaption><span>.env</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-attr">LOG_CHANNEL</span>=stack
+<span class="hljs-attr">LOG_STACK</span>=daily
+<span class="hljs-attr">LOG_DAILY_DAYS</span>=<span class="hljs-number">14</span></code></pre></figure>
+<p>For anything beyond one server, ship logs to a central service where you can filter by <code>request_id</code>.</p>
+<h2 id="where-to-go-from-here">Where to go from here<a class="anchor" href="#where-to-go-from-here" aria-label="Link to this section">#</a></h2>
+<p>You now have an API that is organised in clear layers, protects its data with policies and tokens, keeps slow work off the request, and behaves well when clients retry or misbehave. These are the same building blocks used in much larger systems.</p>
+<p>That completes this series for now. If something here was unclear or you spot a mistake, <a href="../../../index.html#contact">get in touch</a> and I will improve it.</p>
+<h2 id="recap">Recap<a class="anchor" href="#recap" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Rate limit</strong> the API in general and the login route strictly.</li>
+<li>Use <strong>idempotency keys</strong> for any action that must not happen twice.</li>
+<li>Give every request an <strong>ID</strong>, log it everywhere, and return it in a header.</li>
+<li>Log <strong>events with context</strong>, and never log secrets.</li>
+</ul>
+
+    </div>
+    <nav class="pager" aria-label="Series navigation">
+    <a class="prev" href="../../../blog/laravel/queues-jobs-and-email-verification/index.html"><small>← Previous</small><strong>Queues, jobs and email verification</strong></a>
+    <span></span>
+  </nav>
+    <p class="series-note">Part of the series <a href="../index.html">Laravel APIs, the clean way</a>. Questions or corrections? <a href="../../../index.html#contact">Get in touch</a>.</p>
+  </article>
+</main>
+
+<footer>© <span id="yr"></span> Pamaljith Ranasinghe · Colombo, Sri Lanka · <a href="../../../blog/feed.xml">RSS</a></footer>
+<script src="../../../js/blog.js" defer></script>
+</body>
+</html>

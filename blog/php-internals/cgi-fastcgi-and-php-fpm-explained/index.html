@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CGI, FastCGI and PHP-FPM, explained — PHP Internals</title>
+<meta name="description" content="How Nginx and PHP actually talk to each other, shown step by step with animations. No jargon, just what happens to a request.">
+<link rel="canonical" href="https://pamaljithranasinghe.dev/blog/php-internals/cgi-fastcgi-and-php-fpm-explained/">
+<link rel="icon" href="../../../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../../../images/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="../../../images/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="../../../images/icons/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pamaljith Ranasinghe — Blog" href="../../../blog/feed.xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Pamaljith Ranasinghe">
+<meta property="og:title" content="CGI, FastCGI and PHP-FPM, explained — PHP Internals">
+<meta property="og:description" content="How Nginx and PHP actually talk to each other, shown step by step with animations. No jargon, just what happens to a request.">
+<meta property="og:url" content="https://pamaljithranasinghe.dev/blog/php-internals/cgi-fastcgi-and-php-fpm-explained/">
+<meta property="og:image" content="https://pamaljithranasinghe.dev/images/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../css/styles.css">
+<link rel="stylesheet" href="../../../css/blog.css">
+<script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"CGI, FastCGI and PHP-FPM, explained","description":"How Nginx and PHP actually talk to each other, shown step by step with animations. No jargon, just what happens to a request.","datePublished":"2026-12-03","dateModified":"2026-12-03","author":{"@type":"Person","name":"Pamaljith Ranasinghe","url":"https://pamaljithranasinghe.dev"},"mainEntityOfPage":"https://pamaljithranasinghe.dev/blog/php-internals/cgi-fastcgi-and-php-fpm-explained/","image":"https://pamaljithranasinghe.dev/images/icons/icon-512.png","isPartOf":{"@type":"CreativeWorkSeries","name":"PHP Internals"}}</script>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="../../../index.html" class="logo">pamal<span>.</span>dev</a>
+    <div class="links">
+      <a class="hide-m" href="../../../index.html#about">About</a>
+      <a class="hide-m" href="../../../index.html#projects">Projects</a>
+      <a href="../../../blog/index.html" class="active">Blog</a>
+      <a href="../../../index.html#contact">Contact</a>
+      <button class="toggle" id="theme" aria-label="Toggle theme">☾</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap article-wrap">
+  <article class="article">
+    <p class="crumbs"><a href="../../index.html">Blog</a> <span>/</span> <a href="../index.html">PHP Internals</a> <span>/</span> Part 1</p>
+    <header>
+      <span class="eyebrow">Part 1 of 1</span>
+      <h1>CGI, FastCGI and PHP-FPM, explained</h1>
+      <p class="lead">How Nginx and PHP actually talk to each other, shown step by step with animations. No jargon, just what happens to a request.</p>
+      <p class="byline">By Pamaljith Ranasinghe · 3 December 2026 · 8 min read</p>
+    </header>
+    <aside class="toc" aria-label="In this article"><strong>In this article</strong><ul><li><a href="#first-a-problem-nginx-cannot-run-php">First, a problem: Nginx cannot run PHP</a></li><li><a href="#a-kitchen-story">A kitchen story</a></li><li><a href="#cgi-one-new-process-for-every-request">CGI: one new process for every request</a></li><li><a href="#fastcgi-keep-the-chefs-in-the-kitchen">FastCGI: keep the chefs in the kitchen</a></li><li><a href="#php-fpm-the-manager-of-the-kitchen">PHP-FPM: the manager of the kitchen</a></li><li><a href="#what-happens-when-every-worker-is-busy">What happens when every worker is busy?</a></li><li><a href="#how-the-workers-are-started-static-dynamic-ondemand">How the workers are started: static, dynamic, ondemand</a></li><li><a href="#the-three-at-a-glance">The three at a glance</a></li><li><a href="#quick-recap">Quick recap</a></li></ul></aside>
+    <div class="prose">
+<p>If you have ever deployed a PHP site, you have seen words like <strong>CGI</strong>, <strong>FastCGI</strong> and <strong>PHP-FPM</strong> in a tutorial and copied the config without really knowing what they mean. That is fine. Most of us start that way. By the end of this article you will know why PHP-FPM exists, what <code>pm.max_children</code> really controls, and why your server sometimes feels slow even when the code is fine.</p>
+<h2 id="first-a-problem-nginx-cannot-run-php">First, a problem: Nginx cannot run PHP<a class="anchor" href="#first-a-problem-nginx-cannot-run-php" aria-label="Link to this section">#</a></h2>
+<p>Here is something that surprises many beginners. Nginx (and Apache, in its default setup) is a very good <strong>file server</strong>. Ask it for <code>logo.png</code> and it hands you the file. Ask it for <code>index.php</code> and, with no extra setup, it will happily send you the <strong>source code as plain text</strong>.</p>
+<p>Nginx simply does not know what PHP is. Somebody else has to run the PHP code, and Nginx has to hand the request over. The rules for how that handover works are what CGI and FastCGI are about.</p>
+<h2 id="a-kitchen-story">A kitchen story<a class="anchor" href="#a-kitchen-story" aria-label="Link to this section">#</a></h2>
+<p>Imagine a restaurant.</p>
+<ul>
+<li><strong>Nginx</strong> is the waiter. He takes your order and brings back the food.</li>
+<li><strong>PHP</strong> is the chef who actually cooks.</li>
+</ul>
+<p>Now there are two ways to run this kitchen.</p>
+<p><strong>Way one (CGI).</strong> Every time an order comes in, the waiter hires a brand-new chef. The chef walks in, unpacks his knives, reads the recipe book, heats the stove, cooks one dish, and then leaves forever. The next order? Hire another chef, unpack everything again.</p>
+<p><strong>Way two (FastCGI).</strong> The restaurant keeps a few chefs standing in the kitchen all day. They are ready, the stove is hot, the knives are out. The waiter passes an order to a free chef, the chef cooks, and then waits for the next one.</p>
+<p>You already know which restaurant is faster. Let us see the same thing with real software.</p>
+<h2 id="cgi-one-new-process-for-every-request">CGI: one new process for every request<a class="anchor" href="#cgi-one-new-process-for-every-request" aria-label="Link to this section">#</a></h2>
+<p><strong>CGI</strong> stands for Common Gateway Interface. It is a very old and very simple agreement: <em>the web server runs a program, gives it the request details, and sends back whatever the program prints.</em></p>
+<p>Watch what happens for each request:</p>
+<figure class="anim">
+  <img src="../../../images/blog/cgi-how-it-works.gif" alt="Animation of CGI: a request reaches Nginx, Nginx starts a new PHP process, PHP boots, runs the script, replies, and the process is destroyed. The next request does the same." width="800" height="420" loading="lazy">
+  <figcaption>CGI: every request gets its own brand-new PHP process, which is destroyed afterwards.</figcaption>
+</figure>
+
+<p>In words:</p>
+<ol>
+<li>A request arrives at Nginx.</li>
+<li>Nginx starts a <strong>new PHP process</strong> (<code>php-cgi</code>) just for this one request.</li>
+<li>PHP has to <strong>boot from scratch</strong>: read <code>php.ini</code>, load every extension, set everything up.</li>
+<li>Your script finally runs.</li>
+<li>The response goes back to the browser.</li>
+<li>The process is <strong>destroyed</strong>. The next request starts at step 2 again.</li>
+</ol>
+<p>How does Nginx pass the request details to the program? Through environment variables such as <code>REQUEST_METHOD</code>, <code>QUERY_STRING</code> and <code>SCRIPT_FILENAME</code>, and the request body goes in through standard input. The program prints the answer, and Nginx reads it.</p>
+<p>CGI has one big advantage: it is simple and well isolated. If a request crashes, nothing else is affected. But look at the animation again. The orange bar is <strong>work that is repeated for every single visitor</strong>. For a small script, booting PHP can cost more time than running your code. With many visitors, this adds up quickly, and that is why CGI is almost never used for PHP websites today.</p>
+<h2 id="fastcgi-keep-the-chefs-in-the-kitchen">FastCGI: keep the chefs in the kitchen<a class="anchor" href="#fastcgi-keep-the-chefs-in-the-kitchen" aria-label="Link to this section">#</a></h2>
+<p><strong>FastCGI</strong> keeps the same basic idea (the web server hands the request to PHP and gets an answer back) but fixes the wasteful part. The PHP processes are <strong>long-running</strong>. They start once, and then handle request after request.</p>
+<figure class="anim">
+  <img src="../../../images/blog/fastcgi-how-it-works.gif" alt="Animation of FastCGI: three PHP workers are already running. Nginx hands requests to idle workers over a socket. Workers finish and go back to waiting, and worker 1 is reused for a later request." width="800" height="420" loading="lazy">
+  <figcaption>FastCGI: the workers are already booted, so each request skips the startup cost.</figcaption>
+</figure>
+
+<p>Two things changed compared with CGI:</p>
+<ul>
+<li><strong>The workers stay alive.</strong> PHP is booted once, extensions are loaded once, and OPcache can keep your compiled code in memory. A request only pays for running your script.</li>
+<li><strong>Nginx and the workers talk over a socket.</strong> Instead of starting a program and reading its output, Nginx keeps a connection open to the workers (a TCP port like <code>127.0.0.1:9000</code>, or a Unix socket file) and speaks a small binary protocol over it. That protocol is FastCGI.</li>
+</ul>
+<p>Notice the counter in the corner: <em>new PHP processes per request: 0</em>. That is the whole win.</p>
+<p>There is one rule you should remember: <strong>a worker handles only one request at a time.</strong> While worker 1 is busy with request #1, it cannot take another. If you want to serve ten visitors at the same moment, you need ten workers. Which raises a question: who creates these workers, and who keeps them healthy?</p>
+<h2 id="php-fpm-the-manager-of-the-kitchen">PHP-FPM: the manager of the kitchen<a class="anchor" href="#php-fpm-the-manager-of-the-kitchen" aria-label="Link to this section">#</a></h2>
+<p>That is exactly the job of <strong>PHP-FPM</strong>, which stands for <em>FastCGI Process Manager</em>. It is a program that:</p>
+<ul>
+<li>starts a <strong>master process</strong> that reads your configuration,</li>
+<li>creates the <strong>worker processes</strong> (the chefs),</li>
+<li>listens on a socket for requests from Nginx,</li>
+<li>restarts workers that crash or get too old,</li>
+<li>and can grow or shrink the number of workers when traffic changes.</li>
+</ul>
+<p>So the three words are not three competing things. They fit together:</p>
+<ul>
+<li><strong>CGI</strong> is the old idea: start a program per request.</li>
+<li><strong>FastCGI</strong> is the improved protocol: keep programs running and talk over a socket.</li>
+<li><strong>PHP-FPM</strong> is the actual PHP program that implements FastCGI and manages the workers.</li>
+</ul>
+<p>On your server you will see them as processes:</p>
+<figure class="code"><figcaption><span>bash</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs">ps aux | grep php-fpm
+<span class="hljs-comment"># php-fpm: master process (/etc/php/8.3/fpm/php-fpm.conf)</span>
+<span class="hljs-comment"># php-fpm: pool www</span>
+<span class="hljs-comment"># php-fpm: pool www</span>
+<span class="hljs-comment"># php-fpm: pool www</span></code></pre></figure>
+<p>One master, and several workers inside a <strong>pool</strong>. A pool is simply a named group of workers with its own settings. Most servers have one pool called <code>www</code>, but you can have a separate pool for each website, each running as its own user, so one site cannot touch another site&#39;s files.</p>
+<h2 id="what-happens-when-every-worker-is-busy">What happens when every worker is busy?<a class="anchor" href="#what-happens-when-every-worker-is-busy" aria-label="Link to this section">#</a></h2>
+<p>This is the part that explains many &quot;my site is slow&quot; moments. The number of workers is limited by the <code>pm.max_children</code> setting. Let us say it is 2, and six requests arrive almost together:</p>
+<figure class="anim">
+  <img src="../../../images/blog/php-fpm-busy-workers.gif" alt="Animation of a PHP-FPM pool with two workers and six requests. Two run immediately while four wait in line, and each waiting request takes a free worker in turn." width="800" height="420" loading="lazy">
+  <figcaption>With two workers, only two requests run at once. The rest wait in line.</figcaption>
+</figure>
+
+<p>Two requests run straight away. The other four <strong>wait in line</strong>. As soon as a worker finishes, the next request in the queue takes its place. Everybody gets served, but the ones at the back of the line waited, and the visitor experiences that as a slow page.</p>
+<p>If the line grows too long, Nginx eventually gives up waiting and the visitor sees a <strong>504 Gateway Timeout</strong>. And if PHP-FPM is not running at all, or Nginx is pointed at the wrong socket, you get a <strong>502 Bad Gateway</strong>.</p>
+<p>This is why choosing <code>pm.max_children</code> matters:</p>
+<ul>
+<li><strong>Too low:</strong> requests queue up even though your server has spare memory.</li>
+<li><strong>Too high:</strong> every worker uses memory, so too many of them can push your server into swap and make everything slower.</li>
+</ul>
+<p>A good rule is to measure the average memory of one worker and divide the memory you can spare for PHP by that number. Do not forget to check whether a slow database query is the real reason workers are busy. More workers will not fix slow code.</p>
+<h2 id="how-the-workers-are-started-static-dynamic-ondemand">How the workers are started: static, dynamic, ondemand<a class="anchor" href="#how-the-workers-are-started-static-dynamic-ondemand" aria-label="Link to this section">#</a></h2>
+<p>PHP-FPM can manage the number of workers in three ways. This is the <code>pm</code> setting in your pool file:</p>
+<ul>
+<li><strong>static:</strong> always keep exactly <code>pm.max_children</code> workers running. Predictable and fast, but uses memory even when it is quiet.</li>
+<li><strong>dynamic:</strong> keep a few spare workers and add more when traffic increases, up to <code>pm.max_children</code>. This is the default and a good fit for most sites.</li>
+<li><strong>ondemand:</strong> start with no workers, create them when requests arrive, and stop them after a period of inactivity. Good for small, rarely visited sites, but the first visitor after a quiet period waits a little longer.</li>
+</ul>
+<figure class="code"><figcaption><span>/etc/php/8.3/fpm/pool.d/www.conf</span><button type="button" class="copy">Copy</button></figcaption><pre><code class="hljs"><span class="hljs-section">[www]</span>
+<span class="hljs-attr">listen</span> = /run/php/php8.<span class="hljs-number">3</span>-fpm.sock
+<span class="hljs-attr">pm</span> = dynamic
+<span class="hljs-attr">pm.max_children</span> = <span class="hljs-number">20</span>
+<span class="hljs-attr">pm.start_servers</span> = <span class="hljs-number">4</span>
+<span class="hljs-attr">pm.min_spare_servers</span> = <span class="hljs-number">2</span>
+<span class="hljs-attr">pm.max_spare_servers</span> = <span class="hljs-number">6</span>
+<span class="hljs-attr">pm.max_requests</span> = <span class="hljs-number">500</span></code></pre></figure>
+<p><code>pm.max_requests = 500</code> means each worker is restarted after serving 500 requests. It is a cheap way to protect yourself from slow memory leaks building up over time.</p>
+<h2 id="the-three-at-a-glance">The three at a glance<a class="anchor" href="#the-three-at-a-glance" aria-label="Link to this section">#</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>CGI</th>
+<th>FastCGI</th>
+<th>PHP-FPM</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>What is it?</td>
+<td>An old interface</td>
+<td>An improved protocol</td>
+<td>A program that speaks FastCGI</td>
+</tr>
+<tr>
+<td>PHP processes</td>
+<td>New one per request</td>
+<td>Long-running</td>
+<td>Long-running, managed for you</td>
+</tr>
+<tr>
+<td>Startup cost</td>
+<td>Paid every request</td>
+<td>Paid once</td>
+<td>Paid once per worker</td>
+</tr>
+<tr>
+<td>Talks to Nginx via</td>
+<td>Environment variables and pipes</td>
+<td>A socket</td>
+<td>A socket</td>
+</tr>
+<tr>
+<td>Used today?</td>
+<td>Rarely</td>
+<td>As the protocol</td>
+<td>Yes, the standard choice</td>
+</tr>
+</tbody></table>
+<h2 id="quick-recap">Quick recap<a class="anchor" href="#quick-recap" aria-label="Link to this section">#</a></h2>
+<ol>
+<li>Nginx cannot run PHP, so it hands PHP requests to something that can.</li>
+<li><strong>CGI</strong> starts a new PHP process for every request. Simple, but slow because PHP boots every time.</li>
+<li><strong>FastCGI</strong> keeps workers running and talks to them over a socket, so the boot cost is paid once.</li>
+<li><strong>PHP-FPM</strong> is the program that runs and manages those workers. Each worker serves one request at a time.</li>
+<li>When all workers are busy, requests wait in line. That is why <code>pm.max_children</code> matters.</li>
+</ol>
+
+    </div>
+    <nav class="pager" aria-label="Series navigation">
+    <span></span>
+    <span></span>
+  </nav>
+    <p class="series-note">Part of the series <a href="../index.html">PHP Internals</a>. Questions or corrections? <a href="../../../index.html#contact">Get in touch</a>.</p>
+  </article>
+</main>
+
+<footer>© <span id="yr"></span> Pamaljith Ranasinghe · Colombo, Sri Lanka · <a href="../../../blog/feed.xml">RSS</a></footer>
+<script src="../../../js/blog.js" defer></script>
+</body>
+</html>
